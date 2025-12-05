@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { FileText, Calculator, DollarSign, Calendar, Download, Building, User, MapPin, Hash } from "lucide-react";
+import { FileText, Calculator, DollarSign, Calendar, Download, Building, User, MapPin, Hash, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,6 +61,8 @@ interface PayslipFormData {
   stateTax: string;
   otherDeductions: string;
   otherDeductionsDescription: string;
+  // Payment
+  venmoUsername: string;
 }
 
 interface PayslipRecord {
@@ -102,6 +104,7 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
     stateTax: "",
     otherDeductions: "0",
     otherDeductionsDescription: "",
+    venmoUsername: "",
   });
 
   const [payslipRecord, setPayslipRecord] = useState<PayslipRecord | null>(null);
@@ -713,6 +716,32 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
 
         <Separator />
 
+        {/* Payment Information */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <DollarSign className="h-4 w-4 text-primary" />
+            Payment Method
+          </h4>
+          <div className="space-y-2">
+            <Label htmlFor="venmoUsername">Employee's Venmo Username</Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">@</span>
+              <Input
+                id="venmoUsername"
+                placeholder="username"
+                value={formData.venmoUsername}
+                onChange={(e) => updateField("venmoUsername", e.target.value.replace(/^@/, ""))}
+                className="pl-8"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Enter the employee's Venmo username to enable payment via Venmo
+            </p>
+          </div>
+        </div>
+
+        <Separator />
+
         {/* Summary */}
         <div className="rounded-lg border border-primary/20 bg-card p-5 shadow-sm">
           <h4 className="mb-4 font-display text-lg font-semibold">Pay Summary</h4>
@@ -800,6 +829,29 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
                 <span className="font-medium">{format(payslipRecord.createdAt, "PPpp")}</span>
               </div>
             </div>
+            
+            {/* Venmo Payment Button */}
+            {payslipRecord.formData.venmoUsername && (
+              <div className="mt-4 pt-4 border-t">
+                <Button
+                  asChild
+                  className="w-full bg-[#008CFF] hover:bg-[#0074D4] text-white"
+                  size="lg"
+                >
+                  <a
+                    href={`venmo://paycharge?txn=pay&recipients=${encodeURIComponent(payslipRecord.formData.venmoUsername)}&amount=${payslipRecord.netPay.toFixed(2)}&note=${encodeURIComponent(`Payslip ${payslipRecord.id} - Pay Period ${payslipRecord.formData.payPeriodStart ? format(payslipRecord.formData.payPeriodStart, "PP") : ""} to ${payslipRecord.formData.payPeriodEnd ? format(payslipRecord.formData.payPeriodEnd, "PP") : ""}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                    Pay {formatCurrency(payslipRecord.netPay)} via Venmo
+                  </a>
+                </Button>
+                <p className="mt-2 text-xs text-center text-muted-foreground">
+                  Opens Venmo app to complete payment to @{payslipRecord.formData.venmoUsername}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </CardContent>
