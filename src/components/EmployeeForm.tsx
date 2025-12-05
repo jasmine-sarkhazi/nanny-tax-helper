@@ -16,7 +16,8 @@ export interface EmployeeData {
   name: string;
   startDate: Date | undefined;
   hourlyRate: string;
-  withholdTaxes: boolean;
+  withholdFederalTax: boolean;
+  withholdStateTax: boolean;
 }
 
 export interface EmployerData {
@@ -36,7 +37,8 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [hourlyRate, setHourlyRate] = useState("");
-  const [withholdTaxes, setWithholdTaxes] = useState(true);
+  const [withholdFederalTax, setWithholdFederalTax] = useState(true);
+  const [withholdStateTax, setWithholdStateTax] = useState(true);
 
   const [employerName, setEmployerName] = useState("");
   const [employerAddress, setEmployerAddress] = useState("");
@@ -75,7 +77,7 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
       return;
     }
 
-    const employeeData = { name, startDate, hourlyRate, withholdTaxes };
+    const employeeData = { name, startDate, hourlyRate, withholdFederalTax, withholdStateTax };
     const employerData = {
       name: employerName,
       address: employerAddress,
@@ -173,17 +175,33 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
 
           <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-4">
             <div className="space-y-0.5">
-              <Label htmlFor="withhold-taxes" className="text-sm font-medium">
+              <Label htmlFor="withhold-federal-tax" className="text-sm font-medium">
                 Withhold Federal Income Tax
               </Label>
               <p className="text-xs text-muted-foreground">
-                Toggle federal income tax withholding. Social Security, Medicare, and state taxes are always calculated.
+                Toggle federal income tax withholding from employee pay.
               </p>
             </div>
             <Switch
-              id="withhold-taxes"
-              checked={withholdTaxes}
-              onCheckedChange={setWithholdTaxes}
+              id="withhold-federal-tax"
+              checked={withholdFederalTax}
+              onCheckedChange={setWithholdFederalTax}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="withhold-state-tax" className="text-sm font-medium">
+                Withhold State Income Tax
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Toggle state income tax withholding from employee pay.
+              </p>
+            </div>
+            <Switch
+              id="withhold-state-tax"
+              checked={withholdStateTax}
+              onCheckedChange={setWithholdStateTax}
             />
           </div>
 

@@ -68,13 +68,14 @@ export function calculateAllTaxes(
   grossPay: number,
   stateCode: string,
   withholdFederalIncomeTax: boolean,
+  withholdStateIncomeTax: boolean = true,
   ytdWages: number = 0 // Year-to-date wages for FUTA calculation
 ): TaxCalculation {
   // Employee taxes
   const employeeSocialSecurity = grossPay * SOCIAL_SECURITY_RATE;
   const employeeMedicare = grossPay * MEDICARE_RATE;
   const federalIncomeTax = withholdFederalIncomeTax ? grossPay * FEDERAL_INCOME_TAX_RATE : 0;
-  const stateIncomeTax = grossPay * getStateTaxRate(stateCode);
+  const stateIncomeTax = withholdStateIncomeTax ? grossPay * getStateTaxRate(stateCode) : 0;
   
   // Employer taxes
   const employerSocialSecurity = grossPay * SOCIAL_SECURITY_RATE;
