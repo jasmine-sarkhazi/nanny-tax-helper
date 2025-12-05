@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { format } from "date-fns";
-import { CalendarIcon, User, DollarSign, Clock } from "lucide-react";
+import { CalendarIcon, User, DollarSign, Clock, Building, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 import { toast } from "@/hooks/use-toast";
 
 export interface EmployeeData {
@@ -18,8 +19,17 @@ export interface EmployeeData {
   withholdTaxes: boolean;
 }
 
+export interface EmployerData {
+  name: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  ein: string;
+}
+
 interface EmployeeFormProps {
-  onSubmit: (data: EmployeeData) => void;
+  onSubmit: (employee: EmployeeData, employer: EmployerData) => void;
 }
 
 const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
@@ -27,6 +37,13 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [hourlyRate, setHourlyRate] = useState("");
   const [withholdTaxes, setWithholdTaxes] = useState(true);
+
+  const [employerName, setEmployerName] = useState("");
+  const [employerAddress, setEmployerAddress] = useState("");
+  const [employerCity, setEmployerCity] = useState("");
+  const [employerState, setEmployerState] = useState("");
+  const [employerZip, setEmployerZip] = useState("");
+  const [employerEIN, setEmployerEIN] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,10 +75,20 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
       return;
     }
 
-    onSubmit({ name, startDate, hourlyRate, withholdTaxes });
+    const employeeData = { name, startDate, hourlyRate, withholdTaxes };
+    const employerData = {
+      name: employerName,
+      address: employerAddress,
+      city: employerCity,
+      state: employerState,
+      zip: employerZip,
+      ein: employerEIN,
+    };
+
+    onSubmit(employeeData, employerData);
     
     toast({
-      title: "Employee Information Saved",
+      title: "Information Saved",
       description: "You can now generate a payslip.",
     });
   };
@@ -160,9 +187,99 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
             />
           </div>
 
+          <Separator />
+
+          {/* Employer Information Section */}
+          <div className="space-y-4">
+            <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Building className="h-4 w-4 text-primary" />
+              Employer Information
+            </h4>
+            
+            <div className="space-y-2">
+              <Label htmlFor="employerName" className="text-sm font-medium">
+                Employer Name
+              </Label>
+              <div className="relative">
+                <Building className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="employerName"
+                  placeholder="Your name or business name"
+                  value={employerName}
+                  onChange={(e) => setEmployerName(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employerEIN" className="text-sm font-medium">
+                EIN (Optional)
+              </Label>
+              <Input
+                id="employerEIN"
+                placeholder="XX-XXXXXXX"
+                value={employerEIN}
+                onChange={(e) => setEmployerEIN(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employerAddress" className="text-sm font-medium">
+                Street Address
+              </Label>
+              <div className="relative">
+                <MapPin className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="employerAddress"
+                  placeholder="123 Main Street"
+                  value={employerAddress}
+                  onChange={(e) => setEmployerAddress(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="employerCity" className="text-sm font-medium">
+                  City
+                </Label>
+                <Input
+                  id="employerCity"
+                  placeholder="City"
+                  value={employerCity}
+                  onChange={(e) => setEmployerCity(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="employerState" className="text-sm font-medium">
+                  State
+                </Label>
+                <Input
+                  id="employerState"
+                  placeholder="State"
+                  value={employerState}
+                  onChange={(e) => setEmployerState(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="employerZip" className="text-sm font-medium">
+                  ZIP Code
+                </Label>
+                <Input
+                  id="employerZip"
+                  placeholder="12345"
+                  value={employerZip}
+                  onChange={(e) => setEmployerZip(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
           <Button type="submit" className="w-full" size="lg">
             <Clock className="mr-2 h-4 w-4" />
-            Save Employee Details
+            Save Details
           </Button>
         </form>
       </CardContent>

@@ -12,8 +12,18 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
 import type { EmployeeData } from "./EmployeeForm";
 
+interface EmployerData {
+  name: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  ein: string;
+}
+
 interface PayslipGeneratorProps {
   employeeData: EmployeeData | null;
+  employerData: EmployerData | null;
 }
 
 interface PayslipFormData {
@@ -62,7 +72,7 @@ interface PayslipRecord {
   netPay: number;
 }
 
-const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
+const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps) => {
   const [formData, setFormData] = useState<PayslipFormData>({
     employerName: "",
     employerAddress: "",
@@ -110,6 +120,21 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
       }));
     }
   }, [employeeData]);
+
+  // Update form when employer data changes
+  useEffect(() => {
+    if (employerData) {
+      setFormData(prev => ({
+        ...prev,
+        employerName: employerData.name,
+        employerAddress: employerData.address,
+        employerCity: employerData.city,
+        employerState: employerData.state,
+        employerZip: employerData.zip,
+        employerEIN: employerData.ein,
+      }));
+    }
+  }, [employerData]);
 
   // Auto-calculate taxes when hours/rate change
   useEffect(() => {
@@ -605,8 +630,8 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
                   min="0"
                   placeholder="0.00"
                   value={formData.federalTax}
-                  onChange={(e) => updateField("federalTax", e.target.value)}
-                  className="pl-10"
+                  readOnly
+                  className="pl-10 bg-muted/50"
                 />
               </div>
             </div>
@@ -621,8 +646,8 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
                   min="0"
                   placeholder="0.00"
                   value={formData.socialSecurity}
-                  onChange={(e) => updateField("socialSecurity", e.target.value)}
-                  className="pl-10"
+                  readOnly
+                  className="pl-10 bg-muted/50"
                 />
               </div>
             </div>
@@ -637,8 +662,8 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
                   min="0"
                   placeholder="0.00"
                   value={formData.medicare}
-                  onChange={(e) => updateField("medicare", e.target.value)}
-                  className="pl-10"
+                  readOnly
+                  className="pl-10 bg-muted/50"
                 />
               </div>
             </div>
@@ -653,38 +678,36 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
                   min="0"
                   placeholder="0.00"
                   value={formData.stateTax}
-                  onChange={(e) => updateField("stateTax", e.target.value)}
-                  className="pl-10"
+                  readOnly
+                  className="pl-10 bg-muted/50"
                 />
               </div>
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="otherDeductions">Other Deductions</Label>
-              <div className="relative">
-                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="otherDeductions"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={formData.otherDeductions}
-                  onChange={(e) => updateField("otherDeductions", e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="otherDeductionsDescription">Description</Label>
+          <div className="space-y-2">
+            <Label htmlFor="otherDeductions">Other Deductions</Label>
+            <div className="relative">
+              <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                id="otherDeductionsDescription"
-                placeholder="e.g., Health insurance, 401k"
-                value={formData.otherDeductionsDescription}
-                onChange={(e) => updateField("otherDeductionsDescription", e.target.value)}
+                id="otherDeductions"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="0.00"
+                value={formData.otherDeductions}
+                onChange={(e) => updateField("otherDeductions", e.target.value)}
+                className="pl-10"
               />
             </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="otherDeductionsDescription">Other Deductions Description</Label>
+            <Input
+              id="otherDeductionsDescription"
+              placeholder="e.g., Health insurance, 401k"
+              value={formData.otherDeductionsDescription}
+              onChange={(e) => updateField("otherDeductionsDescription", e.target.value)}
+            />
           </div>
         </div>
 
