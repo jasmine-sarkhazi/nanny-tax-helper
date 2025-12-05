@@ -7,7 +7,6 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import AddEmployee from "./pages/AddEmployee";
 import GeneratePayslip from "./pages/GeneratePayslip";
-import ReviewSpend from "./pages/ReviewSpend";
 import NotFound from "./pages/NotFound";
 import type { EmployeeData, EmployerData } from "./components/EmployeeForm";
 import type { PayslipRecord } from "./types/payslip";
@@ -30,7 +29,16 @@ const AppRoutes = () => {
 
   return (
     <Routes>
-      <Route path="/" element={<Index employeeData={employeeData} employerData={employerData} />} />
+      <Route 
+        path="/" 
+        element={
+          <Index 
+            employeeData={employeeData} 
+            employerData={employerData} 
+            payslipRecords={payslipRecords}
+          />
+        } 
+      />
       <Route path="/add-employee" element={<AddEmployee onSave={handleSaveEmployee} />} />
       <Route 
         path="/generate-payslip" 
@@ -42,7 +50,6 @@ const AppRoutes = () => {
           />
         } 
       />
-      <Route path="/review-spend" element={<ReviewSpend payslipRecords={payslipRecords} />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
