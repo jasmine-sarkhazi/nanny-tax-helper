@@ -31,12 +31,29 @@ export const sutaRates: Record<string, number> = {
   WY: 0.0127,
 };
 
-// Federal tax rates
+// SUTA wage bases by state (2024 figures)
+export const sutaWageBases: Record<string, number> = {
+  AK: 47100, AL: 8000, AR: 7000, AZ: 8000, CA: 7000,
+  CO: 17000, CT: 15000, DC: 9000, DE: 10500, FL: 7000,
+  GA: 9500, HI: 59100, IA: 36100, ID: 53500, IL: 12960,
+  IN: 9500, KS: 14000, KY: 11400, LA: 7700, MA: 15000,
+  MD: 8500, ME: 12000, MI: 9500, MN: 42000, MO: 10500,
+  MS: 14000, MT: 43000, NC: 31400, ND: 43800, NE: 9000,
+  NH: 14000, NJ: 42300, NM: 31200, NV: 40600, NY: 12500,
+  OH: 9000, OK: 27000, OR: 52800, PA: 10000, RI: 29200,
+  SC: 14000, SD: 15000, TN: 7000, TX: 9000, UT: 48900, // Utah: $48,900
+  VA: 8000, VT: 16100, WA: 68500, WI: 14000, WV: 9000,
+  WY: 30900,
+};
+
+// Federal tax rates - FICA = Social Security + Medicare
 export const SOCIAL_SECURITY_RATE = 0.062; // 6.2% for both employee and employer
 export const MEDICARE_RATE = 0.0145; // 1.45% for both employee and employer
+export const FICA_RATE = SOCIAL_SECURITY_RATE + MEDICARE_RATE; // 7.65% total
 export const FEDERAL_INCOME_TAX_RATE = 0.12; // Approximate 12% bracket
 export const FUTA_RATE = 0.006; // 0.6% federal unemployment (after credit)
 export const FUTA_WAGE_BASE = 7000; // First $7,000 of wages
+export const SOCIAL_SECURITY_WAGE_BASE = 168600; // 2024 SS wage base
 
 export function getStateTaxRate(stateCode: string): number {
   const code = stateCode.toUpperCase().trim();
@@ -48,10 +65,16 @@ export function getSUTARate(stateCode: string): number {
   return sutaRates[code] ?? 0.027; // Default to 2.7% if state not found
 }
 
+export function getSUTAWageBase(stateCode: string): number {
+  const code = stateCode.toUpperCase().trim();
+  return sutaWageBases[code] ?? 7000; // Default to $7,000 if state not found
+}
+
 export interface TaxCalculation {
   // Employee taxes (withheld from pay)
   employeeSocialSecurity: number;
   employeeMedicare: number;
+  employeeFICA: number; // Combined SS + Medicare
   federalIncomeTax: number;
   stateIncomeTax: number;
   totalEmployeeTax: number;
@@ -59,6 +82,7 @@ export interface TaxCalculation {
   // Employer taxes (paid by employer)
   employerSocialSecurity: number;
   employerMedicare: number;
+  employerFICA: number; // Combined SS + Medicare
   employerFUTA: number;
   employerSUTA: number;
   totalEmployerTax: number;
@@ -69,36 +93,45 @@ export function calculateAllTaxes(
   stateCode: string,
   withholdFederalIncomeTax: boolean,
   withholdStateIncomeTax: boolean = true,
-  ytdWages: number = 0 // Year-to-date wages for FUTA calculation
+  ytdWages: number = 0 // Year-to-date wages for FUTA/SUTA calculation
 ): TaxCalculation {
-  // Employee taxes
+  // Employee FICA taxes (always withheld)
   const employeeSocialSecurity = grossPay * SOCIAL_SECURITY_RATE;
   const employeeMedicare = grossPay * MEDICARE_RATE;
+  const employeeFICA = employeeSocialSecurity + employeeMedicare; // 7.65%
+  
+  // Optional income tax withholding
   const federalIncomeTax = withholdFederalIncomeTax ? grossPay * FEDERAL_INCOME_TAX_RATE : 0;
   const stateIncomeTax = withholdStateIncomeTax ? grossPay * getStateTaxRate(stateCode) : 0;
   
-  // Employer taxes
+  // Employer FICA (matching employee contribution)
   const employerSocialSecurity = grossPay * SOCIAL_SECURITY_RATE;
   const employerMedicare = grossPay * MEDICARE_RATE;
+  const employerFICA = employerSocialSecurity + employerMedicare; // 7.65%
   
-  // FUTA only applies to first $7,000 of wages
+  // FUTA only applies to first $7,000 of wages per year
   const futaWagesRemaining = Math.max(0, FUTA_WAGE_BASE - ytdWages);
   const futaTaxableWages = Math.min(grossPay, futaWagesRemaining);
-  const employerFUTA = futaTaxableWages * FUTA_RATE;
+  const employerFUTA = futaTaxableWages * FUTA_RATE; // 0.6%
   
-  // SUTA - varies by state
-  const employerSUTA = grossPay * getSUTARate(stateCode);
+  // SUTA - varies by state, applies up to state wage base
+  const sutaWageBase = getSUTAWageBase(stateCode);
+  const sutaWagesRemaining = Math.max(0, sutaWageBase - ytdWages);
+  const sutaTaxableWages = Math.min(grossPay, sutaWagesRemaining);
+  const employerSUTA = sutaTaxableWages * getSUTARate(stateCode);
   
   return {
     employeeSocialSecurity,
     employeeMedicare,
+    employeeFICA,
     federalIncomeTax,
     stateIncomeTax,
-    totalEmployeeTax: employeeSocialSecurity + employeeMedicare + federalIncomeTax + stateIncomeTax,
+    totalEmployeeTax: employeeFICA + federalIncomeTax + stateIncomeTax,
     employerSocialSecurity,
     employerMedicare,
+    employerFICA,
     employerFUTA,
     employerSUTA,
-    totalEmployerTax: employerSocialSecurity + employerMedicare + employerFUTA + employerSUTA,
+    totalEmployerTax: employerFICA + employerFUTA + employerSUTA,
   };
 }
