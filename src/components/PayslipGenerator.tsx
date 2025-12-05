@@ -204,15 +204,17 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
       totalDeductions,
       netPay,
       status: isDraft ? "draft" : "final",
-      // Employee taxes
+      // Employee taxes (withheld each pay period)
       employeeSocialSecurity: taxes.employeeSocialSecurity,
       employeeMedicare: taxes.employeeMedicare,
+      employeeFICA: taxes.employeeFICA,
       federalIncomeTax: taxes.federalIncomeTax,
       stateIncomeTax: taxes.stateIncomeTax,
       totalEmployeeTax: taxes.totalEmployeeTax,
-      // Employer taxes
+      // Employer taxes (paid quarterly)
       employerSocialSecurity: taxes.employerSocialSecurity,
       employerMedicare: taxes.employerMedicare,
+      employerFICA: taxes.employerFICA,
       employerFUTA: taxes.employerFUTA,
       employerSUTA: taxes.employerSUTA,
       totalEmployerTax: taxes.totalEmployerTax,

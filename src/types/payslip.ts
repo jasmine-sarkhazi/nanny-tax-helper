@@ -45,15 +45,17 @@ export interface PayslipRecord {
   totalDeductions: number;
   netPay: number;
   status: "draft" | "final";
-  // Employee taxes (withheld)
+  // Employee taxes (withheld each pay period)
   employeeSocialSecurity: number;
   employeeMedicare: number;
+  employeeFICA: number; // SS + Medicare combined (7.65%)
   federalIncomeTax: number;
   stateIncomeTax: number;
   totalEmployeeTax: number;
-  // Employer taxes
+  // Employer taxes (paid quarterly)
   employerSocialSecurity: number;
   employerMedicare: number;
+  employerFICA: number; // SS + Medicare combined (7.65%)
   employerFUTA: number;
   employerSUTA: number;
   totalEmployerTax: number;

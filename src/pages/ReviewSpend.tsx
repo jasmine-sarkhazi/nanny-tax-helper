@@ -1,10 +1,12 @@
 import { format } from "date-fns";
-import { DollarSign, TrendingUp, Calendar, Building, User } from "lucide-react";
+import { DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, FileText } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Separator } from "@/components/ui/separator";
+import { Button } from "@/components/ui/button";
 import type { PayslipRecord } from "@/types/payslip";
+import { FICA_RATE, getSUTARate, getSUTAWageBase } from "@/lib/taxRates";
 
 interface ReviewSpendProps {
   payslipRecords: PayslipRecord[];
@@ -27,11 +29,13 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
       netPay: acc.netPay + p.netPay,
       employeeSS: acc.employeeSS + p.employeeSocialSecurity,
       employeeMedicare: acc.employeeMedicare + p.employeeMedicare,
+      employeeFICA: acc.employeeFICA + p.employeeSocialSecurity + p.employeeMedicare,
       federalTax: acc.federalTax + p.federalIncomeTax,
       stateTax: acc.stateTax + p.stateIncomeTax,
       totalEmployeeTax: acc.totalEmployeeTax + p.totalEmployeeTax,
       employerSS: acc.employerSS + p.employerSocialSecurity,
       employerMedicare: acc.employerMedicare + p.employerMedicare,
+      employerFICA: acc.employerFICA + p.employerSocialSecurity + p.employerMedicare,
       futa: acc.futa + p.employerFUTA,
       suta: acc.suta + p.employerSUTA,
       totalEmployerTax: acc.totalEmployerTax + p.totalEmployerTax,
@@ -42,17 +46,22 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
       netPay: 0,
       employeeSS: 0,
       employeeMedicare: 0,
+      employeeFICA: 0,
       federalTax: 0,
       stateTax: 0,
       totalEmployeeTax: 0,
       employerSS: 0,
       employerMedicare: 0,
+      employerFICA: 0,
       futa: 0,
       suta: 0,
       totalEmployerTax: 0,
       totalCost: 0,
     }
   );
+
+  // Get employer state from first payslip (for displaying SUTA info)
+  const employerState = finalPayslips[0]?.formData?.employerState || "UT";
 
   // Get current month/year totals
   const now = new Date();
@@ -120,6 +129,60 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
               </CardContent>
             </Card>
 
+            {/* Tax Forms & Resources */}
+            <Card variant="elevated">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-primary" />
+                  Federal Nanny Tax Forms
+                </CardTitle>
+                <CardDescription>
+                  Required IRS forms for household employers
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap gap-3">
+                  <Button variant="outline" asChild>
+                    <a 
+                      href="https://www.irs.gov/forms-pubs/about-schedule-h-form-1040" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Schedule H (Household Employment Taxes)
+                    </a>
+                  </Button>
+                  <Button variant="outline" asChild>
+                    <a 
+                      href="https://www.irs.gov/forms-pubs/about-form-1040" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Form 1040
+                    </a>
+                  </Button>
+                  <Button variant="outline" asChild>
+                    <a 
+                      href="https://www.irs.gov/publications/p926" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      IRS Publication 926 (Household Employer Guide)
+                    </a>
+                  </Button>
+                </div>
+                <p className="mt-4 text-sm text-muted-foreground">
+                  <strong>Note:</strong> Employer taxes (FICA, FUTA, SUTA) are typically paid quarterly. 
+                  File Schedule H with your Form 1040 to report household employment taxes.
+                </p>
+              </CardContent>
+            </Card>
+
             {/* Tax Summary */}
             {finalPayslips.length > 0 && (
               <div className="grid gap-6 md:grid-cols-2">
@@ -128,7 +191,7 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                       <User className="h-4 w-4 text-primary" />
-                      Employee Taxes (Withheld)
+                      Employee Taxes (Withheld Each Pay Period)
                     </CardTitle>
                     <CardDescription>
                       Taxes deducted from employee's pay
@@ -136,25 +199,33 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-3">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Social Security (6.2%)</span>
-                        <span className="font-medium">{formatCurrency(totals.employeeSS)}</span>
+                      <div className="rounded-lg bg-secondary/30 p-3">
+                        <div className="flex justify-between text-sm font-medium">
+                          <span>Employee FICA (7.65%)</span>
+                          <span>{formatCurrency(totals.employeeFICA)}</span>
+                        </div>
+                        <div className="mt-2 space-y-1 pl-3 text-xs text-muted-foreground">
+                          <div className="flex justify-between">
+                            <span>Social Security (6.2%)</span>
+                            <span>{formatCurrency(totals.employeeSS)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Medicare (1.45%)</span>
+                            <span>{formatCurrency(totals.employeeMedicare)}</span>
+                          </div>
+                        </div>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Medicare (1.45%)</span>
-                        <span className="font-medium">{formatCurrency(totals.employeeMedicare)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Federal Income Tax</span>
+                        <span className="text-muted-foreground">Federal Income Tax (optional)</span>
                         <span className="font-medium">{formatCurrency(totals.federalTax)}</span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">State Income Tax</span>
+                        <span className="text-muted-foreground">State Income Tax (optional)</span>
                         <span className="font-medium">{formatCurrency(totals.stateTax)}</span>
                       </div>
                       <Separator />
                       <div className="flex justify-between font-semibold">
-                        <span>Total Employee Taxes</span>
+                        <span>Total Withheld from Employee</span>
                         <span className="text-destructive">{formatCurrency(totals.totalEmployeeTax)}</span>
                       </div>
                     </div>
@@ -166,7 +237,7 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                       <Building className="h-4 w-4 text-primary" />
-                      Employer Taxes
+                      Employer Taxes (Paid Quarterly)
                     </CardTitle>
                     <CardDescription>
                       Additional taxes paid by employer
@@ -174,25 +245,35 @@ const ReviewSpend = ({ payslipRecords }: ReviewSpendProps) => {
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-3">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Social Security (6.2%)</span>
-                        <span className="font-medium">{formatCurrency(totals.employerSS)}</span>
+                      <div className="rounded-lg bg-secondary/30 p-3">
+                        <div className="flex justify-between text-sm font-medium">
+                          <span>Employer FICA (7.65%)</span>
+                          <span>{formatCurrency(totals.employerFICA)}</span>
+                        </div>
+                        <div className="mt-2 space-y-1 pl-3 text-xs text-muted-foreground">
+                          <div className="flex justify-between">
+                            <span>Social Security (6.2%)</span>
+                            <span>{formatCurrency(totals.employerSS)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Medicare (1.45%)</span>
+                            <span>{formatCurrency(totals.employerMedicare)}</span>
+                          </div>
+                        </div>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Medicare (1.45%)</span>
-                        <span className="font-medium">{formatCurrency(totals.employerMedicare)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">FUTA (Federal Unemployment)</span>
+                        <span className="text-muted-foreground">FUTA (0.6% on first $7,000)</span>
                         <span className="font-medium">{formatCurrency(totals.futa)}</span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">SUTA (State Unemployment)</span>
+                        <span className="text-muted-foreground">
+                          {employerState} SUI ({(getSUTARate(employerState) * 100).toFixed(1)}% on first ${getSUTAWageBase(employerState).toLocaleString()})
+                        </span>
                         <span className="font-medium">{formatCurrency(totals.suta)}</span>
                       </div>
                       <Separator />
                       <div className="flex justify-between font-semibold">
-                        <span>Total Employer Taxes</span>
+                        <span>Total Employer Tax Cost</span>
                         <span className="text-primary">{formatCurrency(totals.totalEmployerTax)}</span>
                       </div>
                     </div>
