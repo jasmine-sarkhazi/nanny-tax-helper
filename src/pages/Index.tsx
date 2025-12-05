@@ -79,17 +79,17 @@ const Index = ({ employeeData, employerData, payslipRecords }: IndexProps) => {
                 <CardTitle className="text-lg">Quick Actions</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex gap-3">
+                <div className="flex items-center gap-3">
                   <Button asChild size="lg" className="flex-1">
-                    <Link to="/add-employee">
-                      <UserPlus className="h-5 w-5 mr-2" />
-                      Add Employee
-                    </Link>
-                  </Button>
-                  <Button asChild size="lg" variant="secondary" className="flex-1">
                     <Link to="/generate-payslip">
                       <FileText className="h-5 w-5 mr-2" />
                       Generate Payslip
+                    </Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/add-employee">
+                      <UserPlus className="h-4 w-4 mr-1" />
+                      Add Employee
                     </Link>
                   </Button>
                 </div>
