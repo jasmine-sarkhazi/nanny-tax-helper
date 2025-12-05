@@ -10,7 +10,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
+import { calculateAllTaxes, getStateTaxRate, getSUTARate } from "@/lib/taxRates";
 import type { EmployeeData } from "./EmployeeForm";
+import type { PayslipFormData, PayslipRecord } from "@/types/payslip";
 
 interface EmployerData {
   name: string;
@@ -24,58 +26,10 @@ interface EmployerData {
 interface PayslipGeneratorProps {
   employeeData: EmployeeData | null;
   employerData: EmployerData | null;
+  onPayslipCreated?: (record: PayslipRecord) => void;
 }
 
-interface PayslipFormData {
-  // Employer Info
-  employerName: string;
-  employerAddress: string;
-  employerCity: string;
-  employerState: string;
-  employerZip: string;
-  employerEIN: string;
-  // Employee Info
-  employeeName: string;
-  employeeAddress: string;
-  employeeCity: string;
-  employeeState: string;
-  employeeZip: string;
-  employeeSSNLast4: string;
-  // Pay Period
-  payPeriodStart: Date | undefined;
-  payPeriodEnd: Date | undefined;
-  payDate: Date | undefined;
-  // Hours & Pay
-  regularHours: string;
-  overtimeHours: string;
-  hourlyRate: string;
-  overtimeRate: string;
-  // Additional Earnings
-  sickLeaveHours: string;
-  vacationHours: string;
-  bonuses: string;
-  // Deductions
-  federalTax: string;
-  socialSecurity: string;
-  medicare: string;
-  stateTax: string;
-  otherDeductions: string;
-  otherDeductionsDescription: string;
-  // Payment
-  venmoUsername: string;
-}
-
-interface PayslipRecord {
-  id: string;
-  createdAt: Date;
-  formData: PayslipFormData;
-  grossPay: number;
-  totalDeductions: number;
-  netPay: number;
-  status: "draft" | "final";
-}
-
-const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps) => {
+const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: PayslipGeneratorProps) => {
   const [formData, setFormData] = useState<PayslipFormData>({
     employerName: "",
     employerAddress: "",
@@ -157,16 +111,21 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
     const vacationPay = vacationHours * hourlyRate;
     const grossPay = regularPay + overtimePay + sickPay + vacationPay + bonuses;
 
-    if (employeeData?.withholdTaxes && grossPay > 0) {
+    if (grossPay > 0) {
+      const stateCode = formData.employerState || "CA";
+      const withholdFederal = employeeData?.withholdTaxes ?? true;
+      
+      const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal);
+      
       setFormData(prev => ({
         ...prev,
-        federalTax: (grossPay * 0.12).toFixed(2),
-        socialSecurity: (grossPay * 0.062).toFixed(2),
-        medicare: (grossPay * 0.0145).toFixed(2),
-        stateTax: (grossPay * 0.05).toFixed(2),
+        federalTax: taxes.federalIncomeTax.toFixed(2),
+        socialSecurity: taxes.employeeSocialSecurity.toFixed(2),
+        medicare: taxes.employeeMedicare.toFixed(2),
+        stateTax: taxes.stateIncomeTax.toFixed(2),
       }));
     }
-  }, [formData.regularHours, formData.overtimeHours, formData.hourlyRate, formData.overtimeRate, formData.sickLeaveHours, formData.vacationHours, formData.bonuses, employeeData?.withholdTaxes]);
+  }, [formData.regularHours, formData.overtimeHours, formData.hourlyRate, formData.overtimeRate, formData.sickLeaveHours, formData.vacationHours, formData.bonuses, formData.employerState, employeeData?.withholdTaxes]);
 
   const updateField = (field: keyof PayslipFormData, value: string | Date | undefined) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -230,6 +189,10 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
     }
 
     const { grossPay, totalDeductions, netPay } = calculateTotals();
+    const stateCode = formData.employerState || "CA";
+    const withholdFederal = employeeData?.withholdTaxes ?? true;
+    
+    const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal);
 
     const record: PayslipRecord = {
       id: isDraft ? `DRAFT-${Date.now()}` : `PAY-${Date.now()}`,
@@ -239,6 +202,20 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
       totalDeductions,
       netPay,
       status: isDraft ? "draft" : "final",
+      // Employee taxes
+      employeeSocialSecurity: taxes.employeeSocialSecurity,
+      employeeMedicare: taxes.employeeMedicare,
+      federalIncomeTax: taxes.federalIncomeTax,
+      stateIncomeTax: taxes.stateIncomeTax,
+      totalEmployeeTax: taxes.totalEmployeeTax,
+      // Employer taxes
+      employerSocialSecurity: taxes.employerSocialSecurity,
+      employerMedicare: taxes.employerMedicare,
+      employerFUTA: taxes.employerFUTA,
+      employerSUTA: taxes.employerSUTA,
+      totalEmployerTax: taxes.totalEmployerTax,
+      // Total cost
+      totalCostToEmployer: grossPay + taxes.totalEmployerTax,
     };
 
     if (isDraft) {
@@ -249,6 +226,7 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
       });
     } else {
       setPayslipRecord(record);
+      onPayslipCreated?.(record);
       toast({
         title: "Payslip Created",
         description: `Payslip ${record.id} has been generated successfully.`,
@@ -281,6 +259,11 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
   };
 
   const { grossPay, totalDeductions, netPay, regularPay, overtimePay, sickPay, vacationPay } = calculateTotals();
+  
+  // Calculate employer taxes for display
+  const stateCode = formData.employerState || "CA";
+  const withholdFederal = employeeData?.withholdTaxes ?? true;
+  const currentTaxes = calculateAllTaxes(grossPay, stateCode, withholdFederal);
 
   return (
     <Card variant="elevated" className="animate-fade-in-up" style={{ animationDelay: "0.2s" }}>
@@ -340,13 +323,17 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="employerState">State</Label>
+              <Label htmlFor="employerState">State (2-letter code)</Label>
               <Input
                 id="employerState"
-                placeholder="State"
+                placeholder="CA"
+                maxLength={2}
                 value={formData.employerState}
-                onChange={(e) => updateField("employerState", e.target.value)}
+                onChange={(e) => updateField("employerState", e.target.value.toUpperCase())}
               />
+              <p className="text-xs text-muted-foreground">
+                Used for state tax calculation ({(getStateTaxRate(formData.employerState || "CA") * 100).toFixed(2)}% income tax)
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="employerZip">ZIP Code</Label>
@@ -645,14 +632,12 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
         <div className="space-y-4">
           <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Calculator className="h-4 w-4 text-primary" />
-            Tax Deductions
-            {employeeData?.withholdTaxes && (
-              <span className="text-xs font-normal text-muted-foreground">(Auto-calculated)</span>
-            )}
+            Employee Tax Deductions
+            <span className="text-xs font-normal text-muted-foreground">(Auto-calculated, withheld from pay)</span>
           </h4>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="federalTax">Federal Income Tax</Label>
+              <Label htmlFor="federalTax">Federal Income Tax {!withholdFederal && "(Not withheld)"}</Label>
               <div className="relative">
                 <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -700,7 +685,7 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="stateTax">State Income Tax</Label>
+              <Label htmlFor="stateTax">State Income Tax ({(getStateTaxRate(stateCode) * 100).toFixed(2)}%)</Label>
               <div className="relative">
                 <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -744,6 +729,46 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
         </div>
 
         <Separator />
+
+        {/* Employer Taxes Preview */}
+        {grossPay > 0 && (
+          <>
+            <div className="space-y-4">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Building className="h-4 w-4 text-primary" />
+                Employer Taxes
+                <span className="text-xs font-normal text-muted-foreground">(Paid by employer, not deducted from pay)</span>
+              </h4>
+              <div className="rounded-lg border bg-secondary/20 p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Employer Social Security (6.2%)</span>
+                    <span className="font-medium">{formatCurrency(currentTaxes.employerSocialSecurity)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Employer Medicare (1.45%)</span>
+                    <span className="font-medium">{formatCurrency(currentTaxes.employerMedicare)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">FUTA (0.6%)</span>
+                    <span className="font-medium">{formatCurrency(currentTaxes.employerFUTA)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">SUTA ({(getSUTARate(stateCode) * 100).toFixed(2)}%)</span>
+                    <span className="font-medium">{formatCurrency(currentTaxes.employerSUTA)}</span>
+                  </div>
+                </div>
+                <Separator className="my-3" />
+                <div className="flex justify-between font-medium">
+                  <span>Total Employer Taxes</span>
+                  <span className="text-primary">{formatCurrency(currentTaxes.totalEmployerTax)}</span>
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+          </>
+        )}
 
         {/* Payment Information */}
         <div className="space-y-4">
@@ -808,14 +833,20 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
               <span className="font-semibold">{formatCurrency(grossPay)}</span>
             </div>
             <div className="flex justify-between text-sm text-destructive">
-              <span>Total Deductions</span>
+              <span>Employee Tax Deductions</span>
               <span>-{formatCurrency(totalDeductions)}</span>
             </div>
             <Separator />
             <div className="flex justify-between">
-              <span className="text-lg font-semibold">Net Pay</span>
+              <span className="text-lg font-semibold">Net Pay (to Employee)</span>
               <span className="font-display text-xl font-bold text-primary">{formatCurrency(netPay)}</span>
             </div>
+            {grossPay > 0 && (
+              <div className="flex justify-between pt-2 border-t">
+                <span className="text-sm text-muted-foreground">Total Cost to Employer</span>
+                <span className="font-semibold">{formatCurrency(grossPay + currentTaxes.totalEmployerTax)}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -885,8 +916,25 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
                 </span>
               </div>
               <div className="flex justify-between">
+                <span className="text-muted-foreground">Gross Pay:</span>
+                <span className="font-medium">{formatCurrency(payslipRecord.grossPay)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Employee Taxes:</span>
+                <span className="font-medium text-destructive">-{formatCurrency(payslipRecord.totalEmployeeTax)}</span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-muted-foreground">Net Pay:</span>
                 <span className="font-bold text-primary">{formatCurrency(payslipRecord.netPay)}</span>
+              </div>
+              <Separator className="my-2" />
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Employer Taxes:</span>
+                <span className="font-medium">{formatCurrency(payslipRecord.totalEmployerTax)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Total Cost to Employer:</span>
+                <span className="font-bold">{formatCurrency(payslipRecord.totalCostToEmployer)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Created:</span>
@@ -908,11 +956,11 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
                     rel="noopener noreferrer"
                   >
                     <ExternalLink className="mr-2 h-4 w-4" />
-                    Pay {formatCurrency(payslipRecord.netPay)} via Venmo
+                    Pay {formatCurrency(payslipRecord.netPay)} with Venmo
                   </a>
                 </Button>
                 <p className="mt-2 text-xs text-center text-muted-foreground">
-                  Opens Venmo app to complete payment to @{payslipRecord.formData.venmoUsername}
+                  Opens Venmo app with pre-filled payment details. Confirm payment in Venmo.
                 </p>
               </div>
             )}

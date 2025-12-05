@@ -174,10 +174,10 @@ const EmployeeForm = ({ onSubmit }: EmployeeFormProps) => {
           <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-4">
             <div className="space-y-0.5">
               <Label htmlFor="withhold-taxes" className="text-sm font-medium">
-                Withhold Taxes
+                Withhold Federal Income Tax
               </Label>
               <p className="text-xs text-muted-foreground">
-                Automatically calculate and withhold federal & state taxes
+                Toggle federal income tax withholding. Social Security, Medicare, and state taxes are always calculated.
               </p>
             </div>
             <Switch
