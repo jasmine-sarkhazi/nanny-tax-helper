@@ -72,6 +72,7 @@ interface PayslipRecord {
   grossPay: number;
   totalDeductions: number;
   netPay: number;
+  status: "draft" | "final";
 }
 
 const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps) => {
@@ -108,6 +109,7 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
   });
 
   const [payslipRecord, setPayslipRecord] = useState<PayslipRecord | null>(null);
+  const [draftPayslips, setDraftPayslips] = useState<PayslipRecord[]>([]);
 
   // Update form when employee data changes
   useEffect(() => {
@@ -197,50 +199,77 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
     return { grossPay, totalDeductions, netPay, regularPay, overtimePay, sickPay, vacationPay };
   };
 
-  const handleCreatePayslip = () => {
-    if (!formData.employeeName.trim()) {
-      toast({
-        title: "Missing Information",
-        description: "Please enter employee name.",
-        variant: "destructive",
-      });
-      return;
-    }
+  const handleCreatePayslip = (isDraft: boolean = false) => {
+    if (!isDraft) {
+      if (!formData.employeeName.trim()) {
+        toast({
+          title: "Missing Information",
+          description: "Please enter employee name.",
+          variant: "destructive",
+        });
+        return;
+      }
 
-    if (!formData.regularHours || parseFloat(formData.regularHours) <= 0) {
-      toast({
-        title: "Missing Information",
-        description: "Please enter regular hours worked.",
-        variant: "destructive",
-      });
-      return;
-    }
+      if (!formData.regularHours || parseFloat(formData.regularHours) <= 0) {
+        toast({
+          title: "Missing Information",
+          description: "Please enter regular hours worked.",
+          variant: "destructive",
+        });
+        return;
+      }
 
-    if (!formData.payPeriodStart || !formData.payPeriodEnd) {
-      toast({
-        title: "Missing Information",
-        description: "Please select pay period dates.",
-        variant: "destructive",
-      });
-      return;
+      if (!formData.payPeriodStart || !formData.payPeriodEnd) {
+        toast({
+          title: "Missing Information",
+          description: "Please select pay period dates.",
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     const { grossPay, totalDeductions, netPay } = calculateTotals();
 
     const record: PayslipRecord = {
-      id: `PAY-${Date.now()}`,
+      id: isDraft ? `DRAFT-${Date.now()}` : `PAY-${Date.now()}`,
       createdAt: new Date(),
       formData: { ...formData },
       grossPay,
       totalDeductions,
       netPay,
+      status: isDraft ? "draft" : "final",
     };
 
-    setPayslipRecord(record);
+    if (isDraft) {
+      setDraftPayslips(prev => [...prev, record]);
+      toast({
+        title: "Draft Saved",
+        description: `Draft ${record.id} has been saved.`,
+      });
+    } else {
+      setPayslipRecord(record);
+      toast({
+        title: "Payslip Created",
+        description: `Payslip ${record.id} has been generated successfully.`,
+      });
+    }
+  };
 
+  const handleLoadDraft = (draft: PayslipRecord) => {
+    setFormData(draft.formData);
+    setDraftPayslips(prev => prev.filter(d => d.id !== draft.id));
     toast({
-      title: "Payslip Created",
-      description: `Payslip ${record.id} has been generated successfully.`,
+      title: "Draft Loaded",
+      description: "Draft has been loaded into the form.",
+    });
+  };
+
+  const handleDeleteDraft = (draftId: string) => {
+    setDraftPayslips(prev => prev.filter(d => d.id !== draftId));
+    toast({
+      title: "Draft Deleted",
+      description: "Draft has been removed.",
     });
   };
 
@@ -790,11 +819,46 @@ const PayslipGenerator = ({ employeeData, employerData }: PayslipGeneratorProps)
           </div>
         </div>
 
-        {/* Create Payslip Button */}
-        <Button onClick={handleCreatePayslip} className="w-full" size="lg">
-          <FileText className="mr-2 h-4 w-4" />
-          Create Payslip Record
-        </Button>
+        {/* Draft Payslips */}
+        {draftPayslips.length > 0 && (
+          <div className="rounded-lg border bg-secondary/20 p-4">
+            <h4 className="mb-3 text-sm font-semibold flex items-center gap-2">
+              <FileText className="h-4 w-4 text-muted-foreground" />
+              Saved Drafts ({draftPayslips.length})
+            </h4>
+            <div className="space-y-2">
+              {draftPayslips.map((draft) => (
+                <div key={draft.id} className="flex items-center justify-between rounded-md bg-background p-3 text-sm">
+                  <div>
+                    <span className="font-medium">{draft.formData.employeeName || "Unnamed"}</span>
+                    <span className="mx-2 text-muted-foreground">•</span>
+                    <span className="text-muted-foreground">{formatCurrency(draft.netPay)}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => handleLoadDraft(draft)}>
+                      Load
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => handleDeleteDraft(draft.id)}>
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Action Buttons */}
+        <div className="flex gap-3">
+          <Button variant="outline" onClick={() => handleCreatePayslip(true)} className="flex-1" size="lg">
+            <FileText className="mr-2 h-4 w-4" />
+            Save as Draft
+          </Button>
+          <Button onClick={() => handleCreatePayslip(false)} className="flex-1" size="lg">
+            <FileText className="mr-2 h-4 w-4" />
+            Create Payslip
+          </Button>
+        </div>
 
         {/* Generated Payslip Record */}
         {payslipRecord && (
