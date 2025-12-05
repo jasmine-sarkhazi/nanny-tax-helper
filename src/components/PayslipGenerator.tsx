@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { FileText, Calculator, DollarSign, Calendar, Download } from "lucide-react";
+import { FileText, Calculator, DollarSign, Calendar, Download, Building, User, MapPin, Hash } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
 import type { EmployeeData } from "./EmployeeForm";
 
@@ -13,72 +16,203 @@ interface PayslipGeneratorProps {
   employeeData: EmployeeData | null;
 }
 
-interface PayslipData {
-  hoursWorked: number;
+interface PayslipFormData {
+  // Employer Info
+  employerName: string;
+  employerAddress: string;
+  employerCity: string;
+  employerState: string;
+  employerZip: string;
+  employerEIN: string;
+  // Employee Info
+  employeeName: string;
+  employeeAddress: string;
+  employeeCity: string;
+  employeeState: string;
+  employeeZip: string;
+  employeeSSNLast4: string;
+  // Pay Period
+  payPeriodStart: Date | undefined;
+  payPeriodEnd: Date | undefined;
+  payDate: Date | undefined;
+  // Hours & Pay
+  regularHours: string;
+  overtimeHours: string;
+  hourlyRate: string;
+  overtimeRate: string;
+  // Additional Earnings
+  sickLeaveHours: string;
+  vacationHours: string;
+  bonuses: string;
+  // Deductions
+  federalTax: string;
+  socialSecurity: string;
+  medicare: string;
+  stateTax: string;
+  otherDeductions: string;
+  otherDeductionsDescription: string;
+}
+
+interface PayslipRecord {
+  id: string;
+  createdAt: Date;
+  formData: PayslipFormData;
   grossPay: number;
-  federalTax: number;
-  socialSecurity: number;
-  medicare: number;
-  stateTax: number;
+  totalDeductions: number;
   netPay: number;
 }
 
 const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
-  const [hoursWorked, setHoursWorked] = useState("");
-  const [payslip, setPayslip] = useState<PayslipData | null>(null);
+  const [formData, setFormData] = useState<PayslipFormData>({
+    employerName: "",
+    employerAddress: "",
+    employerCity: "",
+    employerState: "",
+    employerZip: "",
+    employerEIN: "",
+    employeeName: "",
+    employeeAddress: "",
+    employeeCity: "",
+    employeeState: "",
+    employeeZip: "",
+    employeeSSNLast4: "",
+    payPeriodStart: undefined,
+    payPeriodEnd: undefined,
+    payDate: undefined,
+    regularHours: "",
+    overtimeHours: "0",
+    hourlyRate: "",
+    overtimeRate: "",
+    sickLeaveHours: "0",
+    vacationHours: "0",
+    bonuses: "0",
+    federalTax: "",
+    socialSecurity: "",
+    medicare: "",
+    stateTax: "",
+    otherDeductions: "0",
+    otherDeductionsDescription: "",
+  });
 
-  const calculatePayslip = () => {
-    if (!employeeData) {
-      toast({
-        title: "Missing Employee Data",
-        description: "Please add employee information first.",
-        variant: "destructive",
-      });
-      return;
+  const [payslipRecord, setPayslipRecord] = useState<PayslipRecord | null>(null);
+
+  // Update form when employee data changes
+  useEffect(() => {
+    if (employeeData) {
+      const hourlyRate = parseFloat(employeeData.hourlyRate) || 0;
+      const overtimeRate = (hourlyRate * 1.5).toFixed(2);
+      
+      setFormData(prev => ({
+        ...prev,
+        employeeName: employeeData.name,
+        hourlyRate: employeeData.hourlyRate,
+        overtimeRate: overtimeRate,
+      }));
     }
+  }, [employeeData]);
 
-    const hours = parseFloat(hoursWorked);
-    if (!hours || hours <= 0) {
-      toast({
-        title: "Invalid Hours",
-        description: "Please enter valid hours worked.",
-        variant: "destructive",
-      });
-      return;
+  // Auto-calculate taxes when hours/rate change
+  useEffect(() => {
+    const regularHours = parseFloat(formData.regularHours) || 0;
+    const overtimeHours = parseFloat(formData.overtimeHours) || 0;
+    const hourlyRate = parseFloat(formData.hourlyRate) || 0;
+    const overtimeRate = parseFloat(formData.overtimeRate) || 0;
+    const sickLeaveHours = parseFloat(formData.sickLeaveHours) || 0;
+    const vacationHours = parseFloat(formData.vacationHours) || 0;
+    const bonuses = parseFloat(formData.bonuses) || 0;
+
+    const regularPay = regularHours * hourlyRate;
+    const overtimePay = overtimeHours * overtimeRate;
+    const sickPay = sickLeaveHours * hourlyRate;
+    const vacationPay = vacationHours * hourlyRate;
+    const grossPay = regularPay + overtimePay + sickPay + vacationPay + bonuses;
+
+    if (employeeData?.withholdTaxes && grossPay > 0) {
+      setFormData(prev => ({
+        ...prev,
+        federalTax: (grossPay * 0.12).toFixed(2),
+        socialSecurity: (grossPay * 0.062).toFixed(2),
+        medicare: (grossPay * 0.0145).toFixed(2),
+        stateTax: (grossPay * 0.05).toFixed(2),
+      }));
     }
+  }, [formData.regularHours, formData.overtimeHours, formData.hourlyRate, formData.overtimeRate, formData.sickLeaveHours, formData.vacationHours, formData.bonuses, employeeData?.withholdTaxes]);
 
-    const rate = parseFloat(employeeData.hourlyRate);
-    const grossPay = hours * rate;
+  const updateField = (field: keyof PayslipFormData, value: string | Date | undefined) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
 
-    let federalTax = 0;
-    let socialSecurity = 0;
-    let medicare = 0;
-    let stateTax = 0;
+  const calculateTotals = () => {
+    const regularHours = parseFloat(formData.regularHours) || 0;
+    const overtimeHours = parseFloat(formData.overtimeHours) || 0;
+    const hourlyRate = parseFloat(formData.hourlyRate) || 0;
+    const overtimeRate = parseFloat(formData.overtimeRate) || 0;
+    const sickLeaveHours = parseFloat(formData.sickLeaveHours) || 0;
+    const vacationHours = parseFloat(formData.vacationHours) || 0;
+    const bonuses = parseFloat(formData.bonuses) || 0;
 
-    if (employeeData.withholdTaxes) {
-      // Simplified tax calculations (approximate rates)
-      federalTax = grossPay * 0.12; // 12% federal
-      socialSecurity = grossPay * 0.062; // 6.2% Social Security
-      medicare = grossPay * 0.0145; // 1.45% Medicare
-      stateTax = grossPay * 0.05; // 5% state (varies by state)
-    }
+    const regularPay = regularHours * hourlyRate;
+    const overtimePay = overtimeHours * overtimeRate;
+    const sickPay = sickLeaveHours * hourlyRate;
+    const vacationPay = vacationHours * hourlyRate;
+    const grossPay = regularPay + overtimePay + sickPay + vacationPay + bonuses;
 
-    const totalDeductions = federalTax + socialSecurity + medicare + stateTax;
+    const federalTax = parseFloat(formData.federalTax) || 0;
+    const socialSecurity = parseFloat(formData.socialSecurity) || 0;
+    const medicare = parseFloat(formData.medicare) || 0;
+    const stateTax = parseFloat(formData.stateTax) || 0;
+    const otherDeductions = parseFloat(formData.otherDeductions) || 0;
+
+    const totalDeductions = federalTax + socialSecurity + medicare + stateTax + otherDeductions;
     const netPay = grossPay - totalDeductions;
 
-    setPayslip({
-      hoursWorked: hours,
+    return { grossPay, totalDeductions, netPay, regularPay, overtimePay, sickPay, vacationPay };
+  };
+
+  const handleCreatePayslip = () => {
+    if (!formData.employeeName.trim()) {
+      toast({
+        title: "Missing Information",
+        description: "Please enter employee name.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!formData.regularHours || parseFloat(formData.regularHours) <= 0) {
+      toast({
+        title: "Missing Information",
+        description: "Please enter regular hours worked.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!formData.payPeriodStart || !formData.payPeriodEnd) {
+      toast({
+        title: "Missing Information",
+        description: "Please select pay period dates.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const { grossPay, totalDeductions, netPay } = calculateTotals();
+
+    const record: PayslipRecord = {
+      id: `PAY-${Date.now()}`,
+      createdAt: new Date(),
+      formData: { ...formData },
       grossPay,
-      federalTax,
-      socialSecurity,
-      medicare,
-      stateTax,
+      totalDeductions,
       netPay,
-    });
+    };
+
+    setPayslipRecord(record);
 
     toast({
-      title: "Payslip Generated",
-      description: "Your payslip has been calculated successfully.",
+      title: "Payslip Created",
+      description: `Payslip ${record.id} has been generated successfully.`,
     });
   };
 
@@ -89,6 +223,8 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
     }).format(amount);
   };
 
+  const { grossPay, totalDeductions, netPay, regularPay, overtimePay, sickPay, vacationPay } = calculateTotals();
+
   return (
     <Card variant="elevated" className="animate-fade-in-up" style={{ animationDelay: "0.2s" }}>
       <CardHeader>
@@ -97,119 +233,550 @@ const PayslipGenerator = ({ employeeData }: PayslipGeneratorProps) => {
           Generate Payslip
         </CardTitle>
         <CardDescription>
-          Calculate wages and generate a detailed payslip
+          Fill in the payslip details below. Fields are pre-filled from employee information.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {employeeData ? (
-          <>
-            <div className="rounded-lg border border-border bg-secondary/30 p-4">
-              <h4 className="mb-2 text-sm font-medium text-muted-foreground">Current Employee</h4>
-              <p className="font-display text-lg font-semibold">{employeeData.name}</p>
-              <div className="mt-2 flex flex-wrap gap-4 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5" />
-                  Started: {employeeData.startDate ? format(employeeData.startDate, "PP") : "N/A"}
-                </span>
-                <span className="flex items-center gap-1">
-                  <DollarSign className="h-3.5 w-3.5" />
-                  {formatCurrency(parseFloat(employeeData.hourlyRate))}/hr
-                </span>
-              </div>
-            </div>
-
+        {/* Employer Information */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Building className="h-4 w-4 text-primary" />
+            Employer Information
+          </h4>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="hours" className="text-sm font-medium">
-                Hours Worked This Pay Period
-              </Label>
-              <div className="flex gap-3">
+              <Label htmlFor="employerName">Employer Name</Label>
+              <Input
+                id="employerName"
+                placeholder="Your name or business name"
+                value={formData.employerName}
+                onChange={(e) => updateField("employerName", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employerEIN">EIN (Optional)</Label>
+              <Input
+                id="employerEIN"
+                placeholder="XX-XXXXXXX"
+                value={formData.employerEIN}
+                onChange={(e) => updateField("employerEIN", e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="employerAddress">Street Address</Label>
+            <Input
+              id="employerAddress"
+              placeholder="123 Main Street"
+              value={formData.employerAddress}
+              onChange={(e) => updateField("employerAddress", e.target.value)}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="employerCity">City</Label>
+              <Input
+                id="employerCity"
+                placeholder="City"
+                value={formData.employerCity}
+                onChange={(e) => updateField("employerCity", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employerState">State</Label>
+              <Input
+                id="employerState"
+                placeholder="State"
+                value={formData.employerState}
+                onChange={(e) => updateField("employerState", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employerZip">ZIP Code</Label>
+              <Input
+                id="employerZip"
+                placeholder="12345"
+                value={formData.employerZip}
+                onChange={(e) => updateField("employerZip", e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Employee Information */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <User className="h-4 w-4 text-primary" />
+            Employee Information
+          </h4>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="employeeName">Employee Name *</Label>
+              <Input
+                id="employeeName"
+                placeholder="Employee full name"
+                value={formData.employeeName}
+                onChange={(e) => updateField("employeeName", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employeeSSNLast4">SSN (Last 4 digits)</Label>
+              <Input
+                id="employeeSSNLast4"
+                placeholder="XXXX"
+                maxLength={4}
+                value={formData.employeeSSNLast4}
+                onChange={(e) => updateField("employeeSSNLast4", e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="employeeAddress">Street Address</Label>
+            <Input
+              id="employeeAddress"
+              placeholder="123 Main Street"
+              value={formData.employeeAddress}
+              onChange={(e) => updateField("employeeAddress", e.target.value)}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="employeeCity">City</Label>
+              <Input
+                id="employeeCity"
+                placeholder="City"
+                value={formData.employeeCity}
+                onChange={(e) => updateField("employeeCity", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employeeState">State</Label>
+              <Input
+                id="employeeState"
+                placeholder="State"
+                value={formData.employeeState}
+                onChange={(e) => updateField("employeeState", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employeeZip">ZIP Code</Label>
+              <Input
+                id="employeeZip"
+                placeholder="12345"
+                value={formData.employeeZip}
+                onChange={(e) => updateField("employeeZip", e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Pay Period */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Calendar className="h-4 w-4 text-primary" />
+            Pay Period
+          </h4>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label>Period Start *</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !formData.payPeriodStart && "text-muted-foreground"
+                    )}
+                  >
+                    <Calendar className="mr-2 h-4 w-4" />
+                    {formData.payPeriodStart ? format(formData.payPeriodStart, "PP") : "Select date"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <CalendarComponent
+                    mode="single"
+                    selected={formData.payPeriodStart}
+                    onSelect={(date) => updateField("payPeriodStart", date)}
+                    initialFocus
+                    className="pointer-events-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-2">
+              <Label>Period End *</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !formData.payPeriodEnd && "text-muted-foreground"
+                    )}
+                  >
+                    <Calendar className="mr-2 h-4 w-4" />
+                    {formData.payPeriodEnd ? format(formData.payPeriodEnd, "PP") : "Select date"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <CalendarComponent
+                    mode="single"
+                    selected={formData.payPeriodEnd}
+                    onSelect={(date) => updateField("payPeriodEnd", date)}
+                    initialFocus
+                    className="pointer-events-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-2">
+              <Label>Pay Date</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !formData.payDate && "text-muted-foreground"
+                    )}
+                  >
+                    <Calendar className="mr-2 h-4 w-4" />
+                    {formData.payDate ? format(formData.payDate, "PP") : "Select date"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <CalendarComponent
+                    mode="single"
+                    selected={formData.payDate}
+                    onSelect={(date) => updateField("payDate", date)}
+                    initialFocus
+                    className="pointer-events-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Hours & Pay Rates */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <DollarSign className="h-4 w-4 text-primary" />
+            Hours & Pay Rates
+          </h4>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="regularHours">Regular Hours *</Label>
+              <Input
+                id="regularHours"
+                type="number"
+                step="0.5"
+                min="0"
+                placeholder="0"
+                value={formData.regularHours}
+                onChange={(e) => updateField("regularHours", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="hourlyRate">Hourly Rate *</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  id="hours"
+                  id="hourlyRate"
                   type="number"
-                  step="0.5"
+                  step="0.01"
                   min="0"
-                  placeholder="Enter hours"
-                  value={hoursWorked}
-                  onChange={(e) => setHoursWorked(e.target.value)}
-                  className="flex-1"
+                  placeholder="0.00"
+                  value={formData.hourlyRate}
+                  onChange={(e) => updateField("hourlyRate", e.target.value)}
+                  className="pl-10"
                 />
-                <Button onClick={calculatePayslip} size="lg">
-                  <Calculator className="mr-2 h-4 w-4" />
-                  Calculate
-                </Button>
               </div>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="overtimeHours">Overtime Hours</Label>
+              <Input
+                id="overtimeHours"
+                type="number"
+                step="0.5"
+                min="0"
+                placeholder="0"
+                value={formData.overtimeHours}
+                onChange={(e) => updateField("overtimeHours", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="overtimeRate">Overtime Rate (1.5x)</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="overtimeRate"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.overtimeRate}
+                  onChange={(e) => updateField("overtimeRate", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
 
-            {payslip && (
-              <div className="animate-fade-in space-y-4 rounded-lg border border-primary/20 bg-card p-5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-display text-lg font-semibold">Payslip Summary</h4>
-                  <Button variant="outline" size="sm">
-                    <Download className="mr-2 h-3.5 w-3.5" />
-                    Export
-                  </Button>
-                </div>
-                
-                <Separator />
-                
-                <div className="space-y-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Hours Worked</span>
-                    <span className="font-medium">{payslip.hoursWorked} hrs</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Hourly Rate</span>
-                    <span className="font-medium">{formatCurrency(parseFloat(employeeData.hourlyRate))}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-medium">Gross Pay</span>
-                    <span className="font-semibold text-foreground">{formatCurrency(payslip.grossPay)}</span>
-                  </div>
-                </div>
+        <Separator />
 
-                {employeeData.withholdTaxes && (
-                  <>
-                    <Separator />
-                    <div className="space-y-3">
-                      <h5 className="text-sm font-medium text-muted-foreground">Deductions</h5>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Federal Income Tax</span>
-                        <span className="text-destructive">-{formatCurrency(payslip.federalTax)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Social Security (6.2%)</span>
-                        <span className="text-destructive">-{formatCurrency(payslip.socialSecurity)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Medicare (1.45%)</span>
-                        <span className="text-destructive">-{formatCurrency(payslip.medicare)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">State Income Tax</span>
-                        <span className="text-destructive">-{formatCurrency(payslip.stateTax)}</span>
-                      </div>
-                    </div>
-                  </>
-                )}
+        {/* Additional Earnings */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Hash className="h-4 w-4 text-primary" />
+            Additional Earnings
+          </h4>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="sickLeaveHours">Sick Leave Hours</Label>
+              <Input
+                id="sickLeaveHours"
+                type="number"
+                step="0.5"
+                min="0"
+                placeholder="0"
+                value={formData.sickLeaveHours}
+                onChange={(e) => updateField("sickLeaveHours", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="vacationHours">Vacation Hours</Label>
+              <Input
+                id="vacationHours"
+                type="number"
+                step="0.5"
+                min="0"
+                placeholder="0"
+                value={formData.vacationHours}
+                onChange={(e) => updateField("vacationHours", e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="bonuses">Bonuses</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="bonuses"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.bonuses}
+                  onChange={(e) => updateField("bonuses", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
 
-                <Separator />
-                
-                <div className="flex justify-between">
-                  <span className="text-lg font-semibold">Net Pay</span>
-                  <span className="font-display text-xl font-bold text-primary">{formatCurrency(payslip.netPay)}</span>
-                </div>
+        <Separator />
+
+        {/* Tax Deductions */}
+        <div className="space-y-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Calculator className="h-4 w-4 text-primary" />
+            Tax Deductions
+            {employeeData?.withholdTaxes && (
+              <span className="text-xs font-normal text-muted-foreground">(Auto-calculated)</span>
+            )}
+          </h4>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="federalTax">Federal Income Tax</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="federalTax"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.federalTax}
+                  onChange={(e) => updateField("federalTax", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="socialSecurity">Social Security (6.2%)</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="socialSecurity"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.socialSecurity}
+                  onChange={(e) => updateField("socialSecurity", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="medicare">Medicare (1.45%)</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="medicare"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.medicare}
+                  onChange={(e) => updateField("medicare", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="stateTax">State Income Tax</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="stateTax"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.stateTax}
+                  onChange={(e) => updateField("stateTax", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="otherDeductions">Other Deductions</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="otherDeductions"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.otherDeductions}
+                  onChange={(e) => updateField("otherDeductions", e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="otherDeductionsDescription">Description</Label>
+              <Input
+                id="otherDeductionsDescription"
+                placeholder="e.g., Health insurance, 401k"
+                value={formData.otherDeductionsDescription}
+                onChange={(e) => updateField("otherDeductionsDescription", e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Summary */}
+        <div className="rounded-lg border border-primary/20 bg-card p-5 shadow-sm">
+          <h4 className="mb-4 font-display text-lg font-semibold">Pay Summary</h4>
+          <div className="space-y-3">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Regular Pay ({formData.regularHours || 0} hrs × {formatCurrency(parseFloat(formData.hourlyRate) || 0)})</span>
+              <span className="font-medium">{formatCurrency(regularPay)}</span>
+            </div>
+            {parseFloat(formData.overtimeHours) > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Overtime Pay ({formData.overtimeHours} hrs × {formatCurrency(parseFloat(formData.overtimeRate) || 0)})</span>
+                <span className="font-medium">{formatCurrency(overtimePay)}</span>
               </div>
             )}
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <div className="mb-4 rounded-full bg-secondary p-4">
-              <FileText className="h-8 w-8 text-muted-foreground" />
+            {parseFloat(formData.sickLeaveHours) > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Sick Leave ({formData.sickLeaveHours} hrs)</span>
+                <span className="font-medium">{formatCurrency(sickPay)}</span>
+              </div>
+            )}
+            {parseFloat(formData.vacationHours) > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Vacation ({formData.vacationHours} hrs)</span>
+                <span className="font-medium">{formatCurrency(vacationPay)}</span>
+              </div>
+            )}
+            {parseFloat(formData.bonuses) > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Bonuses</span>
+                <span className="font-medium">{formatCurrency(parseFloat(formData.bonuses))}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t pt-2">
+              <span className="font-medium">Gross Pay</span>
+              <span className="font-semibold">{formatCurrency(grossPay)}</span>
             </div>
-            <h4 className="mb-1 font-medium">No Employee Added</h4>
-            <p className="text-sm text-muted-foreground">
-              Please add employee information first to generate a payslip
-            </p>
+            <div className="flex justify-between text-sm text-destructive">
+              <span>Total Deductions</span>
+              <span>-{formatCurrency(totalDeductions)}</span>
+            </div>
+            <Separator />
+            <div className="flex justify-between">
+              <span className="text-lg font-semibold">Net Pay</span>
+              <span className="font-display text-xl font-bold text-primary">{formatCurrency(netPay)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Create Payslip Button */}
+        <Button onClick={handleCreatePayslip} className="w-full" size="lg">
+          <FileText className="mr-2 h-4 w-4" />
+          Create Payslip Record
+        </Button>
+
+        {/* Generated Payslip Record */}
+        {payslipRecord && (
+          <div className="animate-fade-in rounded-lg border-2 border-primary/30 bg-primary/5 p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h4 className="font-display text-lg font-semibold text-primary">Payslip Created!</h4>
+                <p className="text-sm text-muted-foreground">ID: {payslipRecord.id}</p>
+              </div>
+              <Button variant="outline" size="sm">
+                <Download className="mr-2 h-3.5 w-3.5" />
+                Export PDF
+              </Button>
+            </div>
+            <div className="grid gap-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Employee:</span>
+                <span className="font-medium">{payslipRecord.formData.employeeName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Pay Period:</span>
+                <span className="font-medium">
+                  {payslipRecord.formData.payPeriodStart && format(payslipRecord.formData.payPeriodStart, "PP")} - {payslipRecord.formData.payPeriodEnd && format(payslipRecord.formData.payPeriodEnd, "PP")}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Net Pay:</span>
+                <span className="font-bold text-primary">{formatCurrency(payslipRecord.netPay)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Created:</span>
+                <span className="font-medium">{format(payslipRecord.createdAt, "PPpp")}</span>
+              </div>
+            </div>
           </div>
         )}
       </CardContent>
