@@ -113,9 +113,10 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
 
     if (grossPay > 0) {
       const stateCode = formData.employerState || "CA";
-      const withholdFederal = employeeData?.withholdTaxes ?? true;
+      const withholdFederal = employeeData?.withholdFederalTax ?? true;
+      const withholdState = employeeData?.withholdStateTax ?? true;
       
-      const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal);
+      const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal, withholdState);
       
       setFormData(prev => ({
         ...prev,
@@ -125,7 +126,7 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
         stateTax: taxes.stateIncomeTax.toFixed(2),
       }));
     }
-  }, [formData.regularHours, formData.overtimeHours, formData.hourlyRate, formData.overtimeRate, formData.sickLeaveHours, formData.vacationHours, formData.bonuses, formData.employerState, employeeData?.withholdTaxes]);
+  }, [formData.regularHours, formData.overtimeHours, formData.hourlyRate, formData.overtimeRate, formData.sickLeaveHours, formData.vacationHours, formData.bonuses, formData.employerState, employeeData?.withholdFederalTax, employeeData?.withholdStateTax]);
 
   const updateField = (field: keyof PayslipFormData, value: string | Date | undefined) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -190,9 +191,10 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
 
     const { grossPay, totalDeductions, netPay } = calculateTotals();
     const stateCode = formData.employerState || "CA";
-    const withholdFederal = employeeData?.withholdTaxes ?? true;
+    const withholdFederal = employeeData?.withholdFederalTax ?? true;
+    const withholdState = employeeData?.withholdStateTax ?? true;
     
-    const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal);
+    const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal, withholdState);
 
     const record: PayslipRecord = {
       id: isDraft ? `DRAFT-${Date.now()}` : `PAY-${Date.now()}`,
@@ -262,8 +264,9 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
   
   // Calculate employer taxes for display
   const stateCode = formData.employerState || "CA";
-  const withholdFederal = employeeData?.withholdTaxes ?? true;
-  const currentTaxes = calculateAllTaxes(grossPay, stateCode, withholdFederal);
+  const withholdFederal = employeeData?.withholdFederalTax ?? true;
+  const withholdState = employeeData?.withholdStateTax ?? true;
+  const currentTaxes = calculateAllTaxes(grossPay, stateCode, withholdFederal, withholdState);
 
   return (
     <Card variant="elevated" className="animate-fade-in-up" style={{ animationDelay: "0.2s" }}>
