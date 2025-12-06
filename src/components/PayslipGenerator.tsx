@@ -159,7 +159,15 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
     return { grossPay, totalDeductions, netPay, regularPay, overtimePay, sickPay, vacationPay };
   };
 
-  const handleCreatePayslip = (isDraft: boolean = false) => {
+  const openVenmoPayment = (record: PayslipRecord) => {
+    if (!record.formData.venmoUsername) return;
+    
+    const venmoUrl = `venmo://paycharge?txn=pay&recipients=${encodeURIComponent(record.formData.venmoUsername)}&amount=${record.netPay.toFixed(2)}&note=${encodeURIComponent(`Payslip ${record.id} - Pay Period ${record.formData.payPeriodStart ? format(record.formData.payPeriodStart, "PP") : ""} to ${record.formData.payPeriodEnd ? format(record.formData.payPeriodEnd, "PP") : ""}`)}`;
+    
+    window.open(venmoUrl, "_blank");
+  };
+
+  const handleCreatePayslip = (isDraft: boolean = false, payImmediately: boolean = false) => {
     if (!isDraft) {
       if (!formData.employeeName.trim()) {
         toast({
@@ -183,6 +191,15 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
         toast({
           title: "Missing Information",
           description: "Please select pay period dates.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (payImmediately && !formData.venmoUsername) {
+        toast({
+          title: "Missing Information",
+          description: "Please enter Venmo username to pay.",
           variant: "destructive",
         });
         return;
@@ -235,6 +252,10 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
         title: "Payslip Created",
         description: `Payslip ${record.id} has been generated successfully.`,
       });
+      
+      if (payImmediately) {
+        openVenmoPayment(record);
+      }
     }
   };
 
@@ -886,28 +907,50 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
 
         {/* Action Buttons */}
         <div className="flex gap-3">
-          <Button variant="outline" onClick={() => handleCreatePayslip(true)} className="flex-1" size="lg">
+          <Button variant="outline" onClick={() => handleCreatePayslip(true)} size="lg">
             <FileText className="mr-2 h-4 w-4" />
             Save as Draft
           </Button>
-          <Button onClick={() => handleCreatePayslip(false)} className="flex-1" size="lg">
+          <Button variant="secondary" onClick={() => handleCreatePayslip(false)} className="flex-1" size="lg">
             <FileText className="mr-2 h-4 w-4" />
             Create Payslip
+          </Button>
+          <Button 
+            onClick={() => handleCreatePayslip(false, true)} 
+            className="flex-1 bg-[#008CFF] hover:bg-[#0074D4] text-white" 
+            size="lg"
+            disabled={!formData.venmoUsername}
+            title={!formData.venmoUsername ? "Enter Venmo username to enable" : ""}
+          >
+            <ExternalLink className="mr-2 h-4 w-4" />
+            Pay and Create Payslip
           </Button>
         </div>
 
         {/* Generated Payslip Record */}
         {payslipRecord && (
           <div className="animate-fade-in rounded-lg border-2 border-primary/30 bg-primary/5 p-5">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between gap-2">
               <div>
                 <h4 className="font-display text-lg font-semibold text-primary">Payslip Created!</h4>
                 <p className="text-sm text-muted-foreground">ID: {payslipRecord.id}</p>
               </div>
-              <Button variant="outline" size="sm">
-                <Download className="mr-2 h-3.5 w-3.5" />
-                Export PDF
-              </Button>
+              <div className="flex gap-2">
+                {payslipRecord.formData.venmoUsername && (
+                  <Button
+                    onClick={() => openVenmoPayment(payslipRecord)}
+                    className="bg-[#008CFF] hover:bg-[#0074D4] text-white"
+                    size="sm"
+                  >
+                    <ExternalLink className="mr-2 h-3.5 w-3.5" />
+                    Pay {formatCurrency(payslipRecord.netPay)}
+                  </Button>
+                )}
+                <Button variant="outline" size="sm">
+                  <Download className="mr-2 h-3.5 w-3.5" />
+                  Export PDF
+                </Button>
+              </div>
             </div>
             <div className="grid gap-2 text-sm">
               <div className="flex justify-between">
@@ -946,29 +989,6 @@ const PayslipGenerator = ({ employeeData, employerData, onPayslipCreated }: Pays
                 <span className="font-medium">{format(payslipRecord.createdAt, "PPpp")}</span>
               </div>
             </div>
-            
-            {/* Venmo Payment Button */}
-            {payslipRecord.formData.venmoUsername && (
-              <div className="mt-4 pt-4 border-t">
-                <Button
-                  asChild
-                  className="w-full bg-[#008CFF] hover:bg-[#0074D4] text-white"
-                  size="lg"
-                >
-                  <a
-                    href={`venmo://paycharge?txn=pay&recipients=${encodeURIComponent(payslipRecord.formData.venmoUsername)}&amount=${payslipRecord.netPay.toFixed(2)}&note=${encodeURIComponent(`Payslip ${payslipRecord.id} - Pay Period ${payslipRecord.formData.payPeriodStart ? format(payslipRecord.formData.payPeriodStart, "PP") : ""} to ${payslipRecord.formData.payPeriodEnd ? format(payslipRecord.formData.payPeriodEnd, "PP") : ""}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink className="mr-2 h-4 w-4" />
-                    Pay {formatCurrency(payslipRecord.netPay)} with Venmo
-                  </a>
-                </Button>
-                <p className="mt-2 text-xs text-center text-muted-foreground">
-                  Opens Venmo app with pre-filled payment details. Confirm payment in Venmo.
-                </p>
-              </div>
-            )}
           </div>
         )}
       </CardContent>
