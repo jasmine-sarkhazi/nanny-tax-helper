@@ -10,6 +10,7 @@ import GeneratePayslip from "./pages/GeneratePayslip";
 import NotFound from "./pages/NotFound";
 import type { EmployeeData, EmployerData } from "./components/EmployeeForm";
 import type { PayslipRecord } from "./types/payslip";
+import type { OnboardingData, OnboardingStep } from "./types/onboarding";
 
 const queryClient = new QueryClient();
 
@@ -17,6 +18,7 @@ const STORAGE_KEYS = {
   employer: "nannytax_employer",
   employee: "nannytax_employee",
   payslips: "nannytax_payslips",
+  onboarding: "nannytax_onboarding",
 };
 
 const AppRoutes = () => {
@@ -51,6 +53,22 @@ const AppRoutes = () => {
     return [];
   });
 
+  const [onboardingData, setOnboardingData] = useState<OnboardingData>(() => {
+    const stored = localStorage.getItem(STORAGE_KEYS.onboarding);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return {
+        ...parsed,
+        steps: parsed.steps.map((s: OnboardingStep) => ({
+          ...s,
+          completedAt: s.completedAt ? new Date(s.completedAt) : undefined,
+        })),
+        employeeStartDate: parsed.employeeStartDate ? new Date(parsed.employeeStartDate) : undefined,
+      };
+    }
+    return { steps: [] };
+  });
+
   // Persist employer data
   useEffect(() => {
     if (employerData) {
@@ -72,6 +90,11 @@ const AppRoutes = () => {
     }
   }, [payslipRecords]);
 
+  // Persist onboarding data
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.onboarding, JSON.stringify(onboardingData));
+  }, [onboardingData]);
+
   const handleSaveEmployee = (employee: EmployeeData, employer: EmployerData) => {
     setEmployeeData(employee);
     setEmployerData(employer);
@@ -79,6 +102,27 @@ const AppRoutes = () => {
 
   const handlePayslipCreated = (record: PayslipRecord) => {
     setPayslipRecords(prev => [...prev, record]);
+  };
+
+  const handleToggleOnboardingStep = (stepId: string) => {
+    setOnboardingData(prev => {
+      const existingStep = prev.steps.find(s => s.id === stepId);
+      if (existingStep) {
+        return {
+          ...prev,
+          steps: prev.steps.map(s => 
+            s.id === stepId 
+              ? { ...s, completed: !s.completed, completedAt: !s.completed ? new Date() : undefined }
+              : s
+          ),
+        };
+      } else {
+        return {
+          ...prev,
+          steps: [...prev.steps, { id: stepId, title: '', description: '', deadline: '', completed: true, completedAt: new Date(), required: false }],
+        };
+      }
+    });
   };
 
   return (
@@ -90,6 +134,8 @@ const AppRoutes = () => {
             employeeData={employeeData} 
             employerData={employerData} 
             payslipRecords={payslipRecords}
+            onboardingData={onboardingData}
+            onToggleOnboardingStep={handleToggleOnboardingStep}
           />
         } 
       />
