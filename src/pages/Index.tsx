@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
-import { UserPlus, FileText, DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, Pencil, Clock, ChevronDown, Upload, Share2, AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
+import { UserPlus, FileText, DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, Pencil, Clock, ChevronDown, Upload, Share2, AlertTriangle, ArrowRight, CheckCircle2, Eye, Receipt } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -504,6 +504,7 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                                   <TableHead className="text-right">Net Pay</TableHead>
                                   <TableHead className="text-right">Empr Tax</TableHead>
                                   <TableHead className="text-right">Total</TableHead>
+                                  <TableHead className="w-10" />
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -520,6 +521,13 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                                     <TableCell className="text-right font-semibold">{formatCurrency(record.netPay)}</TableCell>
                                     <TableCell className="text-right text-muted-foreground">{formatCurrency(record.totalEmployerTax)}</TableCell>
                                     <TableCell className="text-right font-bold">{formatCurrency(record.totalCostToEmployer)}</TableCell>
+                                    <TableCell>
+                                      <Button asChild variant="ghost" size="icon" className="h-8 w-8" aria-label="View payslip">
+                                        <Link to={`/payslip/${record.id}`}>
+                                          <Eye className="h-4 w-4" />
+                                        </Link>
+                                      </Button>
+                                    </TableCell>
                                   </TableRow>
                                 ))}
                                 <TableRow className="bg-secondary/30 font-semibold">
@@ -529,6 +537,7 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                                   <TableCell className="text-right">{formatCurrency(totals.netPay)}</TableCell>
                                   <TableCell className="text-right">{formatCurrency(totals.totalEmployerTax)}</TableCell>
                                   <TableCell className="text-right">{formatCurrency(totals.totalCost)}</TableCell>
+                                  <TableCell />
                                 </TableRow>
                               </TableBody>
                             </Table>
@@ -540,6 +549,24 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
 
                   {/* Right Sidebar (40%) */}
                   <div className="lg:col-span-2 space-y-4">
+                    {/* Tax payments */}
+                    <Card variant="elevated">
+                      <CardContent className="py-4 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-medium">Tax Payments</p>
+                          <p className="text-xs text-muted-foreground">
+                            Log tax payments made to IRS and state.
+                          </p>
+                        </div>
+                        <Button asChild variant="outline" size="sm">
+                          <Link to="/tax-payments">
+                            <Receipt className="h-4 w-4 mr-1" />
+                            Open
+                          </Link>
+                        </Button>
+                      </CardContent>
+                    </Card>
+
                     {/* Employee tax statement */}
                     <Card variant="elevated">
                       <CardContent className="py-4 flex items-center justify-between gap-3">

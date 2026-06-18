@@ -9,11 +9,14 @@ import AddEmployee from "./pages/AddEmployee";
 import GeneratePayslip from "./pages/GeneratePayslip";
 import VenmoImport from "./pages/VenmoImport";
 import EmployeeTaxes from "./pages/EmployeeTaxes";
+import PayslipDetail from "./pages/PayslipDetail";
+import TaxPayments from "./pages/TaxPayments";
 import NotFound from "./pages/NotFound";
 import type { EmployeeData, EmployerData } from "./components/EmployeeForm";
 import type { PayslipRecord } from "./types/payslip";
 import type { OnboardingData, OnboardingStep } from "./types/onboarding";
 import type { VenmoTransaction } from "./lib/venmoParser";
+import type { TaxPayment } from "./types/taxPayment";
 
 const queryClient = new QueryClient();
 
@@ -23,6 +26,7 @@ const STORAGE_KEYS = {
   payslips: "nannytax_payslips",
   onboarding: "nannytax_onboarding",
   venmo: "nannytax_venmo",
+  taxPayments: "nannytax_taxpayments",
 };
 
 const AppRoutes = () => {
@@ -62,6 +66,15 @@ const AppRoutes = () => {
     if (stored) {
       const parsed = JSON.parse(stored);
       return parsed.map((t: VenmoTransaction) => ({ ...t, datetime: new Date(t.datetime) }));
+    }
+    return [];
+  });
+
+  const [taxPayments, setTaxPayments] = useState<TaxPayment[]>(() => {
+    const stored = localStorage.getItem(STORAGE_KEYS.taxPayments);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return parsed.map((p: TaxPayment) => ({ ...p, date: new Date(p.date) }));
     }
     return [];
   });
@@ -108,6 +121,11 @@ const AppRoutes = () => {
     localStorage.setItem(STORAGE_KEYS.venmo, JSON.stringify(venmoTransactions));
   }, [venmoTransactions]);
 
+  // Persist tax payments
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.taxPayments, JSON.stringify(taxPayments));
+  }, [taxPayments]);
+
   // Persist onboarding data
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.onboarding, JSON.stringify(onboardingData));
@@ -120,6 +138,14 @@ const AppRoutes = () => {
 
   const handlePayslipCreated = (record: PayslipRecord) => {
     setPayslipRecords(prev => [...prev, record]);
+  };
+
+  const handleAddTaxPayment = (payment: TaxPayment) => {
+    setTaxPayments(prev => [...prev, payment]);
+  };
+
+  const handleDeleteTaxPayment = (id: string) => {
+    setTaxPayments(prev => prev.filter(p => p.id !== id));
   };
 
   const handleToggleOnboardingStep = (stepId: string) => {
@@ -188,6 +214,21 @@ const AppRoutes = () => {
             employeeData={employeeData}
             employerData={employerData}
             payslipRecords={payslipRecords}
+          />
+        }
+      />
+      <Route
+        path="/payslip/:id"
+        element={<PayslipDetail payslipRecords={payslipRecords} />}
+      />
+      <Route
+        path="/tax-payments"
+        element={
+          <TaxPayments
+            payslipRecords={payslipRecords}
+            taxPayments={taxPayments}
+            onAddTaxPayment={handleAddTaxPayment}
+            onDeleteTaxPayment={handleDeleteTaxPayment}
           />
         }
       />
