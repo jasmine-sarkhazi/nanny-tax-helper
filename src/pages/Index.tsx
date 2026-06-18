@@ -631,38 +631,6 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                         </Collapsible>
                       </Card>
                     )}
-
-                    {/* Tax Forms */}
-                    <Card variant="elevated">
-                      <CardHeader className="pb-2">
-                        <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <FileText className="h-3 w-3" />
-                          Tax Resources
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="pt-0">
-                        <div className="flex flex-wrap gap-2">
-                          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                            <a href="https://www.irs.gov/forms-pubs/about-schedule-h-form-1040" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3 mr-1" />
-                              Schedule H
-                            </a>
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                            <a href="https://www.irs.gov/forms-pubs/about-form-1040" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3 mr-1" />
-                              Form 1040
-                            </a>
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                            <a href="https://www.irs.gov/publications/p926" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3 mr-1" />
-                              IRS Pub 926
-                            </a>
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
                   </div>
                 </div>
               </TabsContent>
