@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Upload, FileText, CheckCircle2 } from "lucide-react";
+import { Upload, FileText, CheckCircle2, Link2, Merge } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,30 +20,36 @@ interface VenmoImportProps {
   employerData: EmployerData | null;
   payslipRecords: PayslipRecord[];
   onPayslipCreated: (record: PayslipRecord) => void;
+  transactions: VenmoTransaction[];
+  onTransactionsLoaded: (transactions: VenmoTransaction[]) => void;
 }
 
-// A Venmo payment to the nanny is normally already net of any withholding
-// (none, in practice). We treat the Venmo amount as gross pay and compute
-// the FICA the employee owes on it. The user can override this with the
-// "Amount is net pay" switch — in which case we back-solve gross from net.
-function buildPayslipFromTransaction(
-  tx: VenmoTransaction,
-  employee: EmployeeData | null,
-  employer: EmployerData | null,
-  amountIsNet: boolean
+// Builds a payslip from a paid amount and a pay-period date range.
+// Treats the paid amount as gross pay by default, or back-solves gross
+// from net when `amountIsNet` is on.
+function buildPayslip(
+  args: {
+    id: string;
+    paidAmount: number;
+    periodStart: Date;
+    periodEnd: Date;
+    payDate: Date;
+    employee: EmployeeData | null;
+    employer: EmployerData | null;
+    amountIsNet: boolean;
+    venmoTransactionIds: string[];
+    venmoUsername?: string;
+  }
 ): PayslipRecord {
-  const paidAmount = Math.abs(tx.amount);
+  const { id, paidAmount, periodStart, periodEnd, payDate, employee, employer, amountIsNet, venmoTransactionIds, venmoUsername } = args;
   const stateCode = employer?.state || "";
   const withholdFederal = employee?.withholdFederalTax ?? false;
   const withholdState = employee?.withholdStateTax ?? false;
 
-  // If the Venmo amount is gross, computing taxes is straightforward.
-  // If it's net, back-solve: net = gross * (1 - effective tax rate).
   let grossPay = paidAmount;
   if (amountIsNet) {
     const probe = calculateAllTaxes(1, stateCode, withholdFederal, withholdState);
-    const effRate = probe.totalEmployeeTax; // taxes on a $1 gross
-    grossPay = paidAmount / Math.max(0.0001, 1 - effRate);
+    grossPay = paidAmount / Math.max(0.0001, 1 - probe.totalEmployeeTax);
   }
 
   const taxes = calculateAllTaxes(grossPay, stateCode, withholdFederal, withholdState);
@@ -59,15 +65,15 @@ function buildPayslipFromTransaction(
     employerState: employer?.state || "",
     employerZip: employer?.zip || "",
     employerEIN: employer?.ein || "",
-    employeeName: employee?.name || tx.to,
+    employeeName: employee?.name || venmoUsername || "",
     employeeAddress: "",
     employeeCity: "",
     employeeState: "",
     employeeZip: "",
     employeeSSNLast4: "",
-    payPeriodStart: tx.datetime,
-    payPeriodEnd: tx.datetime,
-    payDate: tx.datetime,
+    payPeriodStart: periodStart,
+    payPeriodEnd: periodEnd,
+    payDate,
     regularHours: regularHours.toFixed(2),
     overtimeHours: "0",
     hourlyRate: hourlyRate ? hourlyRate.toFixed(2) : "0",
@@ -81,12 +87,12 @@ function buildPayslipFromTransaction(
     stateTax: taxes.stateIncomeTax.toFixed(2),
     otherDeductions: "0",
     otherDeductionsDescription: "",
-    venmoUsername: tx.to,
+    venmoUsername: venmoUsername || "",
   };
 
   return {
-    id: `venmo-${tx.id}`,
-    createdAt: tx.datetime,
+    id,
+    createdAt: payDate,
     formData,
     grossPay,
     totalDeductions: taxes.totalEmployeeTax,
@@ -105,25 +111,51 @@ function buildPayslipFromTransaction(
     employerSUTA: taxes.employerSUTA,
     totalEmployerTax: taxes.totalEmployerTax,
     totalCostToEmployer: grossPay + taxes.totalEmployerTax,
+    venmoTransactionIds,
   };
 }
 
-const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCreated }: VenmoImportProps) => {
-  const [transactions, setTransactions] = useState<VenmoTransaction[]>([]);
+const VenmoImport = ({
+  employeeData,
+  employerData,
+  payslipRecords,
+  onPayslipCreated,
+  transactions,
+  onTransactionsLoaded,
+}: VenmoImportProps) => {
   const [recipientFilter, setRecipientFilter] = useState(employeeData?.name || "");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [amountIsNet, setAmountIsNet] = useState(false);
+  const [showLinked, setShowLinked] = useState(false);
   const [fileName, setFileName] = useState<string>("");
 
-  const existingIds = useMemo(
-    () => new Set(payslipRecords.map((p) => p.id)),
-    [payslipRecords]
-  );
+  // Map of venmo tx id -> payslip id that already uses it.
+  const linkedToPayslip = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of payslipRecords) {
+      for (const tid of p.venmoTransactionIds ?? []) {
+        map.set(tid, p.id);
+      }
+    }
+    return map;
+  }, [payslipRecords]);
 
   const candidates = useMemo(
     () => filterPaymentsToEmployee(transactions, recipientFilter),
     [transactions, recipientFilter]
   );
+
+  const visibleCandidates = useMemo(
+    () => (showLinked ? candidates : candidates.filter((t) => !linkedToPayslip.has(t.id))),
+    [candidates, showLinked, linkedToPayslip]
+  );
+
+  const selectedTransactions = useMemo(
+    () => candidates.filter((t) => selected.has(t.id) && !linkedToPayslip.has(t.id)),
+    [candidates, selected, linkedToPayslip]
+  );
+
+  const selectedSum = selectedTransactions.reduce((s, t) => s + Math.abs(t.amount), 0);
 
   const formatCurrency = (n: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
@@ -140,10 +172,13 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
       });
       return;
     }
-    setTransactions(parsed);
-    // Pre-select all new candidate payments by default.
-    const matches = filterPaymentsToEmployee(parsed, recipientFilter);
-    setSelected(new Set(matches.map((t) => t.id).filter((id) => !existingIds.has(`venmo-${id}`))));
+    // Merge with existing persisted transactions, deduped by Venmo's own id.
+    const byId = new Map(transactions.map((t) => [t.id, t]));
+    for (const t of parsed) byId.set(t.id, t);
+    const merged = Array.from(byId.values()).sort(
+      (a, b) => b.datetime.getTime() - a.datetime.getTime()
+    );
+    onTransactionsLoaded(merged);
     toast({
       title: `Loaded ${parsed.length} transactions`,
       description: `${filterPaymentsToEmployee(parsed, recipientFilter).length} look like payments to ${recipientFilter || "the employee"}.`,
@@ -151,6 +186,7 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
   };
 
   const toggle = (id: string) => {
+    if (linkedToPayslip.has(id)) return;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -160,20 +196,31 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
   };
 
   const toggleAll = () => {
-    const importable = candidates.filter((t) => !existingIds.has(`venmo-${t.id}`));
-    if (selected.size === importable.length) {
+    const importable = visibleCandidates.filter((t) => !linkedToPayslip.has(t.id));
+    const allSelected = importable.every((t) => selected.has(t.id));
+    if (allSelected) {
       setSelected(new Set());
     } else {
       setSelected(new Set(importable.map((t) => t.id)));
     }
   };
 
-  const handleImport = () => {
+  // Import each selected transaction as its own payslip.
+  const handleImportSeparate = () => {
     let imported = 0;
-    for (const tx of candidates) {
-      if (!selected.has(tx.id)) continue;
-      if (existingIds.has(`venmo-${tx.id}`)) continue;
-      const record = buildPayslipFromTransaction(tx, employeeData, employerData, amountIsNet);
+    for (const tx of selectedTransactions) {
+      const record = buildPayslip({
+        id: `venmo-${tx.id}`,
+        paidAmount: Math.abs(tx.amount),
+        periodStart: tx.datetime,
+        periodEnd: tx.datetime,
+        payDate: tx.datetime,
+        employee: employeeData,
+        employer: employerData,
+        amountIsNet,
+        venmoTransactionIds: [tx.id],
+        venmoUsername: tx.to,
+      });
       onPayslipCreated(record);
       imported++;
     }
@@ -183,6 +230,35 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
       description: imported === 0
         ? "Select at least one payment to import."
         : "Payslips are now visible in the Payroll Records tab.",
+    });
+  };
+
+  // Combine selected transactions into one payslip.
+  const handleCombine = () => {
+    if (selectedTransactions.length === 0) {
+      toast({ title: "Select payments to combine", variant: "destructive" });
+      return;
+    }
+    const sorted = selectedTransactions.slice().sort((a, b) => a.datetime.getTime() - b.datetime.getTime());
+    const periodStart = sorted[0].datetime;
+    const periodEnd = sorted[sorted.length - 1].datetime;
+    const record = buildPayslip({
+      id: `venmo-grp-${Date.now()}`,
+      paidAmount: selectedSum,
+      periodStart,
+      periodEnd,
+      payDate: periodEnd,
+      employee: employeeData,
+      employer: employerData,
+      amountIsNet,
+      venmoTransactionIds: sorted.map((t) => t.id),
+      venmoUsername: sorted[0].to,
+    });
+    onPayslipCreated(record);
+    setSelected(new Set());
+    toast({
+      title: "Combined payslip created",
+      description: `${sorted.length} payments → ${formatCurrency(selectedSum)} ${amountIsNet ? "net" : "gross"} on ${format(periodEnd, "MMM d, yyyy")}.`,
     });
   };
 
@@ -208,7 +284,7 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
                   >
                     account.venmo.com/statement
                   </a>
-                  ) and upload it here. Payments matching your nanny's name will be turned into payslip records.
+                  ) and upload it here. Group multiple payments into one payslip, or import each as its own.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -229,6 +305,11 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
                         <FileText className="h-3 w-3" /> {fileName}
                       </p>
                     )}
+                    {transactions.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {transactions.length} transaction{transactions.length === 1 ? "" : "s"} stored. Upload another CSV to add more.
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="recipient-filter">Recipient name contains</Label>
@@ -244,32 +325,64 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
                 <div className="flex items-center justify-between rounded-lg border bg-secondary/30 p-4">
                   <div>
                     <Label htmlFor="amount-is-net" className="text-sm font-medium">
-                      Venmo amount is net pay (after taxes)
+                      Amount is net pay (after taxes)
                     </Label>
                     <p className="text-xs text-muted-foreground">
-                      Off (default): the Venmo amount is treated as gross pay. On: gross is back-calculated from net.
+                      Off (default): treat Venmo amounts as gross pay. On: back-solve gross from net.
                     </p>
                   </div>
                   <Switch id="amount-is-net" checked={amountIsNet} onCheckedChange={setAmountIsNet} />
                 </div>
+
+                <div className="flex items-center justify-between rounded-lg border bg-secondary/30 p-4">
+                  <div>
+                    <Label htmlFor="show-linked" className="text-sm font-medium">
+                      Show payments already linked to a payslip
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Useful for auditing past groupings.
+                    </p>
+                  </div>
+                  <Switch id="show-linked" checked={showLinked} onCheckedChange={setShowLinked} />
+                </div>
               </CardContent>
             </Card>
 
-            {candidates.length > 0 && (
+            {visibleCandidates.length > 0 && (
               <Card variant="elevated">
-                <CardHeader className="flex flex-row items-center justify-between">
+                <CardHeader className="flex flex-row items-center justify-between flex-wrap gap-3">
                   <div>
-                    <CardTitle>Matching Payments ({candidates.length})</CardTitle>
+                    <CardTitle>Payments ({visibleCandidates.length})</CardTitle>
                     <CardDescription>
-                      Select which payments to convert into payslip records.
+                      Select payments, then combine into one payslip or import each separately.
                     </CardDescription>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2 items-center">
+                    {selectedTransactions.length > 0 && (
+                      <span className="text-sm text-muted-foreground mr-2">
+                        {selectedTransactions.length} selected · {formatCurrency(selectedSum)}
+                      </span>
+                    )}
                     <Button variant="outline" size="sm" onClick={toggleAll}>
-                      {selected.size === 0 ? "Select all new" : "Clear"}
+                      {visibleCandidates.every((t) => selected.has(t.id) || linkedToPayslip.has(t.id))
+                        ? "Clear"
+                        : "Select all"}
                     </Button>
-                    <Button size="sm" onClick={handleImport} disabled={selected.size === 0}>
-                      Import {selected.size > 0 ? `(${selected.size})` : ""}
+                    <Button
+                      size="sm"
+                      onClick={handleCombine}
+                      disabled={selectedTransactions.length === 0}
+                    >
+                      <Merge className="h-4 w-4 mr-1" />
+                      Combine into one payslip
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleImportSeparate}
+                      disabled={selectedTransactions.length === 0}
+                    >
+                      Import each separately
                     </Button>
                   </div>
                 </CardHeader>
@@ -283,18 +396,18 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
                           <TableHead>To</TableHead>
                           <TableHead>Note</TableHead>
                           <TableHead className="text-right">Amount</TableHead>
-                          <TableHead className="w-24">Status</TableHead>
+                          <TableHead className="w-32">Status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {candidates.map((tx) => {
-                          const already = existingIds.has(`venmo-${tx.id}`);
+                        {visibleCandidates.map((tx) => {
+                          const linkedId = linkedToPayslip.get(tx.id);
                           return (
-                            <TableRow key={tx.id} className={already ? "opacity-50" : ""}>
+                            <TableRow key={tx.id} className={linkedId ? "opacity-60" : ""}>
                               <TableCell>
                                 <Checkbox
                                   checked={selected.has(tx.id)}
-                                  disabled={already}
+                                  disabled={!!linkedId}
                                   onCheckedChange={() => toggle(tx.id)}
                                 />
                               </TableCell>
@@ -309,12 +422,14 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
                                 {formatCurrency(Math.abs(tx.amount))}
                               </TableCell>
                               <TableCell>
-                                {already ? (
+                                {linkedId ? (
                                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                                    <CheckCircle2 className="h-3 w-3" /> Imported
+                                    <Link2 className="h-3 w-3" /> Linked
                                   </span>
                                 ) : (
-                                  <span className="text-xs text-muted-foreground">{tx.status}</span>
+                                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                    <CheckCircle2 className="h-3 w-3" /> {tx.status || "Unlinked"}
+                                  </span>
                                 )}
                               </TableCell>
                             </TableRow>
@@ -327,10 +442,12 @@ const VenmoImport = ({ employeeData, employerData, payslipRecords, onPayslipCrea
               </Card>
             )}
 
-            {transactions.length > 0 && candidates.length === 0 && (
+            {transactions.length > 0 && visibleCandidates.length === 0 && (
               <Card variant="elevated">
                 <CardContent className="py-8 text-center text-muted-foreground">
-                  No payments matched "{recipientFilter}". Adjust the recipient filter above.
+                  {candidates.length === 0
+                    ? `No payments matched "${recipientFilter}". Adjust the recipient filter above.`
+                    : "All matching payments are already linked to a payslip. Toggle \"Show linked\" to view them."}
                 </CardContent>
               </Card>
             )}

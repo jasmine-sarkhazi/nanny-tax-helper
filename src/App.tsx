@@ -13,6 +13,7 @@ import NotFound from "./pages/NotFound";
 import type { EmployeeData, EmployerData } from "./components/EmployeeForm";
 import type { PayslipRecord } from "./types/payslip";
 import type { OnboardingData, OnboardingStep } from "./types/onboarding";
+import type { VenmoTransaction } from "./lib/venmoParser";
 
 const queryClient = new QueryClient();
 
@@ -21,6 +22,7 @@ const STORAGE_KEYS = {
   employee: "nannytax_employee",
   payslips: "nannytax_payslips",
   onboarding: "nannytax_onboarding",
+  venmo: "nannytax_venmo",
 };
 
 const AppRoutes = () => {
@@ -51,6 +53,15 @@ const AppRoutes = () => {
           payPeriodEnd: p.formData.payPeriodEnd ? new Date(p.formData.payPeriodEnd) : undefined,
         },
       }));
+    }
+    return [];
+  });
+
+  const [venmoTransactions, setVenmoTransactions] = useState<VenmoTransaction[]>(() => {
+    const stored = localStorage.getItem(STORAGE_KEYS.venmo);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return parsed.map((t: VenmoTransaction) => ({ ...t, datetime: new Date(t.datetime) }));
     }
     return [];
   });
@@ -91,6 +102,11 @@ const AppRoutes = () => {
       localStorage.setItem(STORAGE_KEYS.payslips, JSON.stringify(payslipRecords));
     }
   }, [payslipRecords]);
+
+  // Persist Venmo transactions
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.venmo, JSON.stringify(venmoTransactions));
+  }, [venmoTransactions]);
 
   // Persist onboarding data
   useEffect(() => {
@@ -160,6 +176,8 @@ const AppRoutes = () => {
             employerData={employerData}
             payslipRecords={payslipRecords}
             onPayslipCreated={handlePayslipCreated}
+            transactions={venmoTransactions}
+            onTransactionsLoaded={setVenmoTransactions}
           />
         }
       />
