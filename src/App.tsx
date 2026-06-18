@@ -7,6 +7,8 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import AddEmployee from "./pages/AddEmployee";
 import GeneratePayslip from "./pages/GeneratePayslip";
+import VenmoImport from "./pages/VenmoImport";
+import EmployeeTaxes from "./pages/EmployeeTaxes";
 import NotFound from "./pages/NotFound";
 import type { EmployeeData, EmployerData } from "./components/EmployeeForm";
 import type { PayslipRecord } from "./types/payslip";
@@ -149,6 +151,27 @@ const AppRoutes = () => {
             onPayslipCreated={handlePayslipCreated}
           />
         } 
+      />
+      <Route
+        path="/venmo-import"
+        element={
+          <VenmoImport
+            employeeData={employeeData}
+            employerData={employerData}
+            payslipRecords={payslipRecords}
+            onPayslipCreated={handlePayslipCreated}
+          />
+        }
+      />
+      <Route
+        path="/employee-taxes"
+        element={
+          <EmployeeTaxes
+            employeeData={employeeData}
+            employerData={employerData}
+            payslipRecords={payslipRecords}
+          />
+        }
       />
       <Route path="*" element={<NotFound />} />
     </Routes>
