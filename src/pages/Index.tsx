@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
-import { UserPlus, FileText, DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, Pencil, Clock, ChevronDown } from "lucide-react";
+import { UserPlus, FileText, DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, Pencil, Clock, ChevronDown, Upload, Share2 } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -119,12 +119,20 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                 <Card className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border-primary/20">
                   <CardContent className="py-6">
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                      <Button asChild size="lg" className="w-full sm:w-auto text-lg px-8">
-                        <Link to="/generate-payslip">
-                          <FileText className="h-5 w-5 mr-2" />
-                          Generate Payslip
-                        </Link>
-                      </Button>
+                      <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <Button asChild size="lg" className="text-lg px-8">
+                          <Link to="/generate-payslip">
+                            <FileText className="h-5 w-5 mr-2" />
+                            Generate Payslip
+                          </Link>
+                        </Button>
+                        <Button asChild size="lg" variant="outline" className="text-lg px-6">
+                          <Link to="/venmo-import">
+                            <Upload className="h-5 w-5 mr-2" />
+                            Import from Venmo
+                          </Link>
+                        </Button>
+                      </div>
                       <div className="flex items-center gap-2 text-muted-foreground">
                         <Clock className="h-4 w-4" />
                         <span className="text-sm">{getNextQuarterlyDeadline()}</span>
@@ -418,6 +426,24 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
 
                   {/* Right Sidebar (40%) */}
                   <div className="lg:col-span-2 space-y-4">
+                    {/* Employee tax statement */}
+                    <Card variant="elevated">
+                      <CardContent className="py-4 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-medium">Employee Tax Statement</p>
+                          <p className="text-xs text-muted-foreground">
+                            Shareable summary of FICA owed by the employee.
+                          </p>
+                        </div>
+                        <Button asChild variant="outline" size="sm">
+                          <Link to="/employee-taxes">
+                            <Share2 className="h-4 w-4 mr-1" />
+                            Open
+                          </Link>
+                        </Button>
+                      </CardContent>
+                    </Card>
+
                     {/* Tax Summary - Collapsible */}
                     {finalPayslips.length > 0 && (
                       <Card variant="elevated">
