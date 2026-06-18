@@ -61,4 +61,6 @@ export interface PayslipRecord {
   totalEmployerTax: number;
   // Total cost to employer
   totalCostToEmployer: number;
+  // Venmo transaction IDs that were combined to form this payslip (if any)
+  venmoTransactionIds?: string[];
 }
