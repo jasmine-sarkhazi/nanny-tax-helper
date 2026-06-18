@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
-import { UserPlus, FileText, DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, Pencil, Clock, ChevronDown, Upload, Share2 } from "lucide-react";
+import { UserPlus, FileText, DollarSign, TrendingUp, Calendar, Building, User, ExternalLink, Pencil, Clock, ChevronDown, Upload, Share2, AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OnboardingChecklist } from "@/components/OnboardingChecklist";
 import type { EmployeeData, EmployerData } from "@/components/EmployeeForm";
 import type { PayslipRecord } from "@/types/payslip";
@@ -92,22 +93,72 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
   const autoCompletedCount = (hasEmployerInfo ? 1 : 0) + (hasEmployeeInfo ? 1 : 0);
   const totalOnboardingComplete = Math.min(6, completedOnboardingSteps + autoCompletedCount);
 
+  // Readiness: must have employer + employee to generate payslips
+  const isReadyToPay = hasEmployerInfo && hasEmployeeInfo;
+  const isFirstRun = !isReadyToPay && finalPayslips.length === 0;
+
+  // Determine the next required setup action
+  const nextAction = !hasEmployerInfo
+    ? { label: "Add employer info", to: "/add-employee" }
+    : !hasEmployeeInfo
+    ? { label: "Add employee", to: "/add-employee" }
+    : totalOnboardingComplete < 6
+    ? { label: "Continue onboarding", to: "#", onboarding: true }
+    : { label: "Generate payslip", to: "/generate-payslip" };
+
+  const setupSteps = [
+    { label: "Employer", done: hasEmployerInfo },
+    { label: "Employee", done: hasEmployeeInfo },
+    { label: "Onboarding", done: totalOnboardingComplete >= 6 },
+    { label: "Pay", done: finalPayslips.length > 0 },
+  ];
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
       <main className="py-8">
         <div className="container mx-auto px-4">
           <div className="mx-auto max-w-6xl space-y-6">
+            {/* Setup-incomplete banner (shown when not ready) */}
+            {!isReadyToPay && (
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-sm font-medium">Finish setup to start running payroll</p>
+                    <p className="text-xs text-muted-foreground">
+                      {totalOnboardingComplete} of 6 onboarding steps complete · next: {nextAction.label}
+                    </p>
+                  </div>
+                </div>
+                {nextAction.onboarding ? (
+                  <Button size="sm" onClick={() => setActiveTab("onboarding")}>
+                    {nextAction.label} <ArrowRight className="h-3 w-3 ml-1" />
+                  </Button>
+                ) : (
+                  <Button size="sm" asChild>
+                    <Link to={nextAction.to}>
+                      {nextAction.label} <ArrowRight className="h-3 w-3 ml-1" />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+
             {/* Tabs Navigation */}
             <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList className="grid w-full grid-cols-3 lg:w-auto lg:inline-grid">
                 <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
                 <TabsTrigger value="onboarding" className="relative">
-                  Onboarding
+                  <span className="hidden sm:inline">Onboarding</span>
+                  <span className="sm:hidden">Setup</span>
                   {totalOnboardingComplete < 6 && (
-                    <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                    <span className="ml-2 rounded-full bg-warning px-2 py-0.5 text-xs text-warning-foreground">
                       {totalOnboardingComplete}/6
                     </span>
+                  )}
+                  {totalOnboardingComplete >= 6 && (
+                    <CheckCircle2 className="ml-2 h-3.5 w-3.5 text-success" />
                   )}
                 </TabsTrigger>
                 <TabsTrigger value="records">Payroll Records</TabsTrigger>
@@ -115,33 +166,103 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
 
               {/* Dashboard Tab */}
               <TabsContent value="dashboard" className="mt-6 space-y-6">
-                {/* Hero Banner: Primary CTA + Deadline */}
-                <Card className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border-primary/20">
-                  <CardContent className="py-6">
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                      <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                        <Button asChild size="lg" className="text-lg px-8">
-                          <Link to="/generate-payslip">
-                            <FileText className="h-5 w-5 mr-2" />
-                            Generate Payslip
-                          </Link>
-                        </Button>
-                        <Button asChild size="lg" variant="outline" className="text-lg px-6">
-                          <Link to="/venmo-import">
-                            <Upload className="h-5 w-5 mr-2" />
-                            Import from Venmo
-                          </Link>
-                        </Button>
+                {/* Hero: Getting Started (first-run) OR primary CTAs */}
+                {isFirstRun ? (
+                  <Card className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border-primary/20">
+                    <CardContent className="py-6 space-y-4">
+                      <div>
+                        <h2 className="text-xl font-semibold">Welcome to NannyTax</h2>
+                        <p className="text-sm text-muted-foreground">
+                          A few quick steps and you'll be ready to run payroll.
+                        </p>
                       </div>
-                      <div className="flex items-center gap-2 text-muted-foreground">
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {setupSteps.map((s, i) => (
+                          <div key={s.label} className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                                s.done
+                                  ? "border-success/40 bg-success/10 text-success"
+                                  : "border-border bg-card text-muted-foreground"
+                              }`}
+                            >
+                              {s.done ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-muted text-[10px] font-semibold">
+                                  {i + 1}
+                                </span>
+                              )}
+                              {s.label}
+                            </span>
+                            {i < setupSteps.length - 1 && (
+                              <ArrowRight className="h-3 w-3 text-muted-foreground/50 shrink-0" />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      <div>
+                        {nextAction.onboarding ? (
+                          <Button size="lg" onClick={() => setActiveTab("onboarding")}>
+                            {nextAction.label} <ArrowRight className="h-4 w-4 ml-2" />
+                          </Button>
+                        ) : (
+                          <Button size="lg" asChild>
+                            <Link to={nextAction.to}>
+                              {nextAction.label} <ArrowRight className="h-4 w-4 ml-2" />
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border-primary/20">
+                    <CardContent className="py-6">
+                      <div className="flex items-center gap-2 text-muted-foreground mb-3 sm:hidden">
                         <Clock className="h-4 w-4" />
                         <span className="text-sm">{getNextQuarterlyDeadline()}</span>
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+                        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                          {isReadyToPay ? (
+                            <Button asChild size="lg" className="text-lg px-8">
+                              <Link to="/generate-payslip">
+                                <FileText className="h-5 w-5 mr-2" />
+                                Generate Payslip
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span tabIndex={0}>
+                                  <Button size="lg" className="text-lg px-8 w-full" disabled>
+                                    <FileText className="h-5 w-5 mr-2" />
+                                    Generate Payslip
+                                  </Button>
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent>Finish setup to enable</TooltipContent>
+                            </Tooltip>
+                          )}
+                          <Button asChild size="lg" variant="outline" className="text-lg px-6">
+                            <Link to="/venmo-import">
+                              <Upload className="h-5 w-5 mr-2" />
+                              Import from Venmo
+                            </Link>
+                          </Button>
+                        </div>
+                        <div className="hidden sm:flex items-center gap-2 text-muted-foreground">
+                          <Clock className="h-4 w-4" />
+                          <span className="text-sm">{getNextQuarterlyDeadline()}</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
 
-                {/* Metrics Row */}
+                {/* Metrics Row — hidden during first-run */}
+                {!isFirstRun && (
                 <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
                   <Card variant="elevated" className="p-4">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -149,23 +270,7 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                       This Month
                     </div>
                     <p className="mt-1 text-2xl font-bold">{formatCurrency(monthTotals.netPay)}</p>
-                    <p className="text-xs text-muted-foreground">Net paid</p>
-                  </Card>
-                  <Card variant="elevated" className="p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <DollarSign className="h-4 w-4" />
-                      YTD Cost
-                    </div>
-                    <p className="mt-1 text-2xl font-bold">{formatCurrency(totals.totalCost)}</p>
-                    <p className="text-xs text-muted-foreground">Total employer cost</p>
-                  </Card>
-                  <Card variant="elevated" className="p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Building className="h-4 w-4" />
-                      Taxes Owed
-                    </div>
-                    <p className="mt-1 text-2xl font-bold">{formatCurrency(totals.totalEmployerTax)}</p>
-                    <p className="text-xs text-muted-foreground">Employer taxes YTD</p>
+                    <p className="text-xs text-muted-foreground">Paid to employee</p>
                   </Card>
                   <Card variant="elevated" className="p-4">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -175,7 +280,24 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                     <p className="mt-1 text-2xl font-bold">{finalPayslips.length}</p>
                     <p className="text-xs text-muted-foreground">Total generated</p>
                   </Card>
+                  <Card variant="elevated" className="p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <DollarSign className="h-4 w-4" />
+                      YTD Cost
+                    </div>
+                    <p className="mt-1 text-2xl font-bold">{formatCurrency(totals.totalCost)}</p>
+                    <p className="text-xs text-muted-foreground">Your total cost this year</p>
+                  </Card>
+                  <Card variant="elevated" className="p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Building className="h-4 w-4" />
+                      Employer Taxes
+                    </div>
+                    <p className="mt-1 text-2xl font-bold">{formatCurrency(totals.totalEmployerTax)}</p>
+                    <p className="text-xs text-muted-foreground">Owed YTD</p>
+                  </Card>
                 </div>
+                )}
 
                 {/* Two-Column Layout */}
                 <div className="grid gap-6 lg:grid-cols-5">
@@ -194,9 +316,13 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                       </CardHeader>
                       <CardContent>
                         {finalPayslips.length === 0 ? (
-                          <p className="text-center py-8 text-muted-foreground">
-                            No payslip records yet. Generate your first payslip to start tracking.
-                          </p>
+                          <div className="text-center py-8 space-y-2">
+                            <p className="text-sm text-muted-foreground">
+                              {isReadyToPay
+                                ? "No payslips yet. Generate your first to start tracking."
+                                : "Once setup is complete, your recent payslips will appear here."}
+                            </p>
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             {finalPayslips.slice(-3).reverse().map((record) => (
@@ -223,83 +349,7 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
 
                   {/* Right Sidebar */}
                   <div className="lg:col-span-2 space-y-4">
-                    {/* Employee Card */}
-                    <Card variant="elevated">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                          <User className="h-4 w-4 text-primary" />
-                          Employee
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        {employeeData ? (
-                          <div className="space-y-2">
-                            <p className="font-medium">{employeeData.name}</p>
-                            <p className="text-sm text-muted-foreground">${employeeData.hourlyRate}/hr</p>
-                            {employeeData.startDate && (
-                              <p className="text-xs text-muted-foreground">
-                                Started: {format(employeeData.startDate, "MMM d, yyyy")}
-                              </p>
-                            )}
-                            <div className="flex gap-2 text-xs">
-                              {employeeData.withholdFederalTax && (
-                                <span className="rounded bg-secondary px-2 py-0.5">Fed Tax</span>
-                              )}
-                              {employeeData.withholdStateTax && (
-                                <span className="rounded bg-secondary px-2 py-0.5">State Tax</span>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <p className="text-sm text-muted-foreground">No employee added</p>
-                            <Button asChild size="sm" variant="outline">
-                              <Link to="/add-employee">
-                                <UserPlus className="h-3 w-3 mr-1" />
-                                Add Employee
-                              </Link>
-                            </Button>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-
-                    {/* Employer Card */}
-                    <Card variant="elevated">
-                      <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                          <Building className="h-4 w-4 text-primary" />
-                          Employer
-                        </CardTitle>
-                        <Button variant="ghost" size="icon" asChild className="h-8 w-8">
-                          <Link to="/add-employee">
-                            <Pencil className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                      </CardHeader>
-                      <CardContent>
-                        {employerData?.name ? (
-                          <div className="space-y-2 text-sm">
-                            <p className="font-medium">{employerData.name}</p>
-                            {employerData.ein && (
-                              <p className="text-muted-foreground">EIN: {employerData.ein}</p>
-                            )}
-                            {employerData.address && (
-                              <p className="text-muted-foreground">{employerData.address}</p>
-                            )}
-                            {(employerData.city || employerData.state || employerData.zip) && (
-                              <p className="text-muted-foreground">
-                                {[employerData.city, employerData.state, employerData.zip].filter(Boolean).join(", ")}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">No employer info</p>
-                        )}
-                      </CardContent>
-                    </Card>
-
-                    {/* Onboarding Progress */}
+                    {/* Onboarding Progress (promoted when incomplete) */}
                     {totalOnboardingComplete < 6 && (
                       <Card variant="elevated" className="border-warning/30">
                         <CardContent className="py-4">
@@ -316,39 +366,103 @@ const Index = ({ employeeData, employerData, payslipRecords, onboardingData, onT
                       </Card>
                     )}
 
-                    {/* Tax Forms */}
+                    {/* Combined Household Card */}
                     <Card variant="elevated">
-                      <CardHeader className="pb-2">
-                        <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <FileText className="h-3 w-3" />
-                          Tax Resources
+                      <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <Building className="h-4 w-4 text-primary" />
+                          Household
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className="pt-0">
-                        <div className="flex flex-wrap gap-2">
-                          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                            <a href="https://www.irs.gov/forms-pubs/about-schedule-h-form-1040" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3 mr-1" />
-                              Schedule H
-                            </a>
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                            <a href="https://www.irs.gov/forms-pubs/about-form-1040" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3 mr-1" />
-                              Form 1040
-                            </a>
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                            <a href="https://www.irs.gov/publications/p926" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3 mr-1" />
-                              IRS Pub 926
-                            </a>
-                          </Button>
+                      <CardContent className="pt-0 space-y-4">
+                        {/* Employer row */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                              <Building className="h-3 w-3" /> Employer
+                            </div>
+                            <Button variant="ghost" size="icon" asChild className="h-7 w-7" aria-label="Edit employer">
+                              <Link to="/add-employee"><Pencil className="h-3.5 w-3.5" /></Link>
+                            </Button>
+                          </div>
+                          {employerData?.name ? (
+                            <div className="text-sm">
+                              <p className="font-medium">{employerData.name}</p>
+                              {employerData.ein && <p className="text-xs text-muted-foreground">EIN: {employerData.ein}</p>}
+                              {(employerData.city || employerData.state) && (
+                                <p className="text-xs text-muted-foreground">
+                                  {[employerData.city, employerData.state].filter(Boolean).join(", ")}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <Button asChild size="sm" variant="outline" className="w-full">
+                              <Link to="/add-employee"><UserPlus className="h-3 w-3 mr-1" />Add employer info</Link>
+                            </Button>
+                          )}
+                        </div>
+
+                        <Separator />
+
+                        {/* Employee row */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                              <User className="h-3 w-3" /> Employee
+                            </div>
+                            {employeeData && (
+                              <Button variant="ghost" size="icon" asChild className="h-7 w-7" aria-label="Edit employee">
+                                <Link to="/add-employee"><Pencil className="h-3.5 w-3.5" /></Link>
+                              </Button>
+                            )}
+                          </div>
+                          {employeeData ? (
+                            <div className="text-sm">
+                              <p className="font-medium">{employeeData.name}</p>
+                              <p className="text-xs text-muted-foreground">${employeeData.hourlyRate}/hr</p>
+                              <div className="flex flex-wrap gap-1 mt-1.5 text-xs">
+                                {employeeData.withholdFederalTax && (
+                                  <span className="rounded bg-secondary px-1.5 py-0.5">Fed Tax</span>
+                                )}
+                                {employeeData.withholdStateTax && (
+                                  <span className="rounded bg-secondary px-1.5 py-0.5">State Tax</span>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <Button asChild size="sm" variant="outline" className="w-full">
+                              <Link to="/add-employee"><UserPlus className="h-3 w-3 mr-1" />Add employee</Link>
+                            </Button>
+                          )}
                         </div>
                       </CardContent>
                     </Card>
                   </div>
                 </div>
+
+                {/* Shared Tax Resources Footer */}
+                <Card variant="elevated">
+                  <CardContent className="py-3 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground mr-2 flex items-center gap-1">
+                      <FileText className="h-3 w-3" /> Tax Resources:
+                    </span>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+                      <a href="https://www.irs.gov/forms-pubs/about-schedule-h-form-1040" target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="h-3 w-3 mr-1" />Schedule H
+                      </a>
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+                      <a href="https://www.irs.gov/forms-pubs/about-form-1040" target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="h-3 w-3 mr-1" />Form 1040
+                      </a>
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+                      <a href="https://www.irs.gov/publications/p926" target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="h-3 w-3 mr-1" />IRS Pub 926
+                      </a>
+                    </Button>
+                  </CardContent>
+                </Card>
               </TabsContent>
 
               {/* Onboarding Tab */}
